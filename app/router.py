@@ -6,7 +6,6 @@ import logging
 from collections.abc import Awaitable, Callable
 
 from app.config import DoctorConfig, Settings
-from app.ex1_orders.handler import handle_message as handle_ex1
 from app.ex2_medical.handler import handle_message as handle_ex2
 from app.whatsapp.base import WhatsAppProvider
 from app.whatsapp.models import IncomingMessage
@@ -27,10 +26,10 @@ class MessageRouter:
         await handler(message, provider)
 
 
-def build_router(settings: Settings, doctor: DoctorConfig) -> MessageRouter:
+def build_router(settings: Settings, doctor: DoctorConfig, ex1_handler: Handler) -> MessageRouter:
     routes: dict[str, Handler] = {}
     if settings.ex1_phone_number_id:
-        routes[settings.ex1_phone_number_id] = handle_ex1
+        routes[settings.ex1_phone_number_id] = ex1_handler
     doctor_number = doctor.doctor.phone_number_id
     if doctor_number in routes:
         logger.warning(

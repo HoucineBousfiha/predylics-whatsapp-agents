@@ -22,3 +22,7 @@ __pycache__/
 
 # OS
 .DS_Store
+
+# Personal voice recordings for the live test (never committed)
+samples/voice/*
+!samples/voice/README.md

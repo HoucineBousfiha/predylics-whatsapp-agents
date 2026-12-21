@@ -27,6 +27,8 @@ def test_settings(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
         "WHATSAPP_APP_SECRET": APP_SECRET,
         "WHATSAPP_VERIFY_TOKEN": VERIFY_TOKEN,
         "EX1_PHONE_NUMBER_ID": EX1_NUMBER,
+        "ANTHROPIC_API_KEY": "",  # unit tests never call the real API (see test_ex1_live.py)
+        "WHISPER_MODEL": "",  # no model download in unit tests
     }
     for key, value in env.items():
         monkeypatch.setenv(key, value)
@@ -59,3 +61,13 @@ def post_webhook(client: TestClient, payload: dict, signature: str | None = "aut
     elif signature is not None:
         headers["X-Hub-Signature-256"] = signature
     return client.post("/webhook", content=body, headers=headers)
+
+
+def text_payload(
+    body: str, message_id: str, sender: str = "212600000001", business_id: str = EX1_NUMBER
+) -> dict:
+    payload = load_fixture("meta_text_message.json")
+    value = payload["entry"][0]["changes"][0]["value"]
+    value["metadata"]["phone_number_id"] = business_id
+    value["messages"][0].update({"id": message_id, "from": sender, "text": {"body": body}})
+    return payload

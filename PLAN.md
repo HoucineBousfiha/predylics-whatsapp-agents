@@ -15,9 +15,9 @@
 | 0 | Decisions, accounts & tools | ✅ done (Meta sending locked → see blocker log) |
 | 1 | Repo skeleton & configuration | ✅ done — pushed (`9bc8b88`, `ed461d5`) |
 | 2 | WhatsApp foundation (echo bot) | ✅ done — pushed (`4fd47af`); real WhatsApp waits for Meta unlock |
-| 3 | Ex1 — Business core (no AI) | ✅ built — 72 tests green |
-| 4 | Ex1 — AI agent (LLM + tools) | ⏭ next |
-| 5 | Ex1 — Voice notes | ☐ |
+| 3 | Ex1 — Business core (no AI) | ✅ done — pushed (`7ea41d3`) |
+| 4 | Ex1 — AI agent (LLM + tools) | ✅ done — 86 tests green + live test with real Claude ✅ |
+| 5 | Ex1 — Voice notes | ✅ built — 92 tests green · ⏳ live voice test on your Mac |
 | 6 | Ex1 — End-to-end on real WhatsApp + demo | ☐ |
 | 7 | Ex2 — Lab result in → prescription out | ☐ |
 | 8 | Containerize & deploy on Cloud Run | ☐ |
@@ -243,33 +243,61 @@ uv run python scripts/simulate.py --doctor  → /pdf samples/bilan-P01.pdf   # �
 
 ## Phase 4 — Ex1 AI agent (LLM + tools)
 
-- [ ] **Tools** exposed to the LLM (thin wrappers over Phase 3):
-  - `search_catalog(query)` → matching products (helps with "hydrofuge" ambiguity)
-  - `compute_quantity(ref, area_m2 | pieces)` → number of plates
-  - `check_stock(ref, quantity)`
-  - `create_quote(lines[])` → returns the formatted devis text
-  - `confirm_quote(number)`
-  - `cancel_quote()`
-- [ ] **System prompt** (French): role (PIOLET order assistant), never invent prices/stock,
-  always use tools, **ask a question when ambiguous** (e.g. "hydrofuge" → HYD or MINI?),
-  short WhatsApp-style replies, only validate on an explicit "je valide le devis N".
-- [ ] **Conversation memory:** last N messages per `wa_id` + current active quote injected in context.
-- [ ] **Guardrails in code:** devis/confirmation texts come from `messages.py`, not free LLM text;
-  validation intent is also checked by regex (`valide.*devis\s*(\d+)`).
-- [ ] Fallback reply if the LLM/API fails ("Désolé, petit souci technique, pouvez-vous répéter ?").
-- [ ] **Scenario tests** with a mocked LLM + one optional live test (`pytest -m live`).
+**Decision order in `Ex1Assistant.respond()` — cheapest and safest first:**
+1. "Je valide le devis N" (`intents.parse_validation`) → **code** confirms + reserves. The LLM is never asked.
+2. "Annuler" (`intents.is_cancel`) → **code** cancels.
+3. Anything else → Claude with tools. If a quote was created, the reply is the **exact template** (`quote_message`),
+   otherwise Claude's short answer (question, stock explanation…).
 
-✅ **Milestone:** in a local CLI/chat simulator, the full 4-step scenario works with the real LLM.
+- [x] **Tools** (`tools.py`) over `OrderService`: `get_catalog` (live stock) · `compute_quantity` (no quote) ·
+  `create_quote` · `get_active_quote` · `cancel_quote`. **No confirm tool**, by design.
+  Business errors come back to Claude as `is_error` tool results in French (e.g. "12 pièces disponibles").
+- [x] **System prompt** (`prompts.py`, French): catalogue, 8 rules (never invent numbers, quote as soon as clear,
+  ONE question when ambiguous — "hydrofuge" → HYD or MINI, "non finalement" → full new quote, cannot validate,
+  stock alternatives, off-topic) + context: customer name and **active quote**.
+- [x] **Agent loop** (`agent.py`): tool rounds capped at 5, token usage logged, client injected (real `AsyncAnthropic` or fake).
+- [x] **Memory** (`conversation.py`): last 20 messages per customer in `conversation_messages`.
+- [x] **Fallbacks:** no API key → only validate/cancel work · API error → polite retry message · empty answer → clarifying question.
+- [x] **Voice hook** ready: audio → `download_media` → transcriber → same flow (transcriber plugged in Phase 5).
+- [x] **Tests (14 new, 86 total)** with a scripted fake Claude (`tests/fake_llm.py`): spec scenario (validation bypasses
+  the LLM) · ambiguity → question, no quote · history + active quote in the prompt · no confirm tool exposed ·
+  stock error forwarded to the model · compute_quantity creates nothing · bad tool args / unknown tool ·
+  cancel without the model · API failure · bounded loop · no API key · voice note with/without transcriber ·
+  **full scenario through the signed webhook**.
+- [x] **Live test with real Claude** (`claude-haiku-5-5`) on the Mac: `uv run pytest -m live -s` → **2 passed in 7.6 s**
+  - "7 m² de plaques standard" → Devis 1, 3 pièces, 27,60 €
+  - "Non, finalement cinq plaques hydrofuges grand format" → Devis 2 • Remplace le devis 1 … 74,00 € (exact spec text)
+  - "Je valide le devis 2" → « Votre commande est confirmée ! » Commande n° 1
+  - "Il me faut 4 plaques hydrofuges" → *« Souhaitez-vous des plaques hydrofuges grand format HYD (3 m², 14,80 € la plaque)
+    ou compactes MINI (1,5 m², 8,90 € la plaque) ? »* — no quote created
+  - (first run failed with 401: API key mis-typed from a screenshot → new key, now OK; live test hardened so an API
+    failure can never pass as an answer)
+- [ ] Simulator with real Claude: `WHATSAPP_PROVIDER=console uv run uvicorn app.main:app --reload` + `uv run python scripts/simulate.py`.
+
+✅ **Milestone:** in a local CLI/chat simulator, the full 4-step scenario works with the real LLM. → **Reached** (live test).
 
 ---
 
 ## Phase 5 — Ex1 Voice notes
 
-- [ ] Webhook `type == "audio"` → `GET /{media_id}` to get URL → download with Bearer token (immediately).
-- [ ] Transcribe the `.ogg` (opus) with faster-whisper (`language="fr"`, model loaded once at startup).
-- [ ] Optionally echo "🎙️ J'ai compris : « … »" so the client can see what was understood.
-- [ ] Transcript goes into the same agent flow as text.
-- [ ] Errors: empty/failed transcription → ask the client to rewrite or resend.
+- [x] **`app/ex1_orders/transcribe.py` — `WhisperTranscriber`** (faster-whisper, local, free, audio never leaves the server):
+  - WhatsApp voice notes are **OGG/Opus**: decoded directly by faster-whisper (PyAV) → **no ffmpeg, no conversion**
+  - `language="fr"`, `vad_filter=True` (skips silence/noise), **domain vocabulary prompt** (plaques standard, hydrofuges
+    grand format, compactes, m², devis, « Je valide le devis 2 »)
+  - model `small` (`WHISPER_MODEL`, empty = voice off), int8 on CPU, **loaded once** (thread-safe), **preloaded in the
+    background at startup**, transcription in a worker thread (the webhook keeps answering)
+  - notes > 2 min refused (CPU protection)
+- [x] **Flow:** audio → `download_media` → transcription → **same path as text** (validation / cancel / agent).
+- [x] **Transparency:** the reply starts with `🎙️ J'ai compris : « … »` so the customer can correct a misheard word.
+- [x] **Failure** (download, decoding, model) → "Je ne peux pas écouter cette note vocale. Pouvez-vous écrire votre demande ?"
+- [x] **Bug caught by the tests:** faster-whisper 1.2.1 crashes with PyAV 19 (`metadata_errors` removed) → pinned `av<19`.
+- [x] **Tests (6 new, 92 total):** real OGG/Opus fixture (`tests/fixtures/voice_note_tone.ogg`) decoded at 16 kHz ·
+  options (fr, VAD, vocabulary) · too-long refused before the model runs · model loaded once under concurrency ·
+  warm-up failure doesn't crash · transcript echo · transcriber failure · **voice note through the signed webhook**.
+- [x] `samples/voice/` for personal recordings — **git-ignored** (your voice stays off GitHub).
+- [ ] **Live voice test** on the Mac: record « Il me faut sept mètres carrés de plaques standard » → `samples/voice/` →
+  `uv run pytest -m live -s` (first run downloads the `small` model, ~480 MB).
+- [ ] Simulator: `/audio samples/voice/<file>` with the server in console mode.
 
 ✅ **Milestone:** voice note "Il me faut sept mètres carrés de plaques standard" → Devis 1.
 
@@ -427,3 +455,6 @@ runtime identity + the link between them**; other resources can be comments.
 | 2026-12-21 | **Phase 1 done:** skeleton, validated config, `/health`, 9 tests green, `.env` filled, first commit. |
 | 2026-12-21 | **Phase 2 built:** provider layer (Meta + console), signed webhook, dedupe, router, simulator; 32 tests green. |
 | 2026-12-21 | **Phase 3 built:** stock, versioned quotes, idempotent atomic confirmation, French messages, intents; 72 tests green. |
+| 2026-12-21 | **Phase 4 built:** Claude agent with tools, guardrails (code-only validation), memory, fallbacks; 86 tests green. |
+| 2026-12-21 | **Phase 4 validated live:** real Claude Haiku runs the spec scenario and asks on ambiguity (2/2 live tests). |
+| 2026-12-21 | **Phase 5 built:** local faster-whisper (fr) for voice notes, transcript echo, PyAV pin; 92 tests green. |
