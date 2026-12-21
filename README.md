@@ -7,7 +7,7 @@ Test technique **Software Engineer & Agentic AI Engineer** — deux agents Whats
 | 🏗️ | **1 — PIOLET** | Prend les commandes de matériaux d'un chef de chantier (texte **et** notes vocales) : comprend la demande, pose une question si elle est ambiguë, calcule les quantités, vérifie le stock, envoie des devis numérotés (le nouveau remplace l'ancien) et réserve le stock à la validation. |
 | 🩺 | **2 — Cabinet médical** | Reçoit un résultat d'analyse en PDF, identifie le patient et lui renvoie l'ordonnance autorisée par le médecin, dans la même conversation — sans doublon ni erreur de destinataire. |
 
-**Stack :** Python 3.12 · FastAPI · Claude (Anthropic) avec outils · faster-whisper (local) · SQLAlchemy · WhatsApp via **Meta Cloud API ou Twilio** · Docker · Cloud Run · Terraform · GitHub Actions.
+**Stack :** Python 3.12 · FastAPI · Claude (Anthropic) avec outils · faster-whisper (local) · SQLAlchemy · WhatsApp via **Meta Cloud API, Infobip ou Twilio** · Docker · Cloud Run · Terraform · GitHub Actions.
 
 ---
 
@@ -17,7 +17,7 @@ Test technique **Software Engineer & Agentic AI Engineer** — deux agents Whats
 |---|---|
 | Exercice 1 — assistant de commande PIOLET | [`app/ex1_orders/`](app/ex1_orders) — point d'entrée [`handler.py`](app/ex1_orders/handler.py) |
 | Exercice 2 — envoi d'ordonnances | [`app/ex2_medical/`](app/ex2_medical) — point d'entrée [`handler.py`](app/ex2_medical/handler.py) |
-| Intégration WhatsApp (webhook, signature, envoi) | [`app/whatsapp/`](app/whatsapp) — [`meta.py`](app/whatsapp/meta.py), [`twilio.py`](app/whatsapp/twilio.py), [`console.py`](app/whatsapp/console.py) |
+| Intégration WhatsApp (webhook, signature, envoi) | [`app/whatsapp/`](app/whatsapp) — [`meta.py`](app/whatsapp/meta.py), [`infobip.py`](app/whatsapp/infobip.py), [`twilio.py`](app/whatsapp/twilio.py), [`console.py`](app/whatsapp/console.py) |
 | Numéro WhatsApp configurable (Ex1) | `EX1_PHONE_NUMBER_ID` dans [`.env.example`](.env.example) |
 | Numéro du médecin + ordonnances configurables (Ex2) | [`config/doctor.example.yaml`](config/doctor.example.yaml) → `config/doctor.yaml` |
 | Catalogue (produits, prix, stock) | [`config/catalog.yaml`](config/catalog.yaml) |
@@ -76,7 +76,7 @@ flowchart LR
     E1 -->|note vocale| T[faster-whisper local]
     C --> DB[(SQLite / Cloud SQL)]
     E2 -->|5 contrôles + registre d'envois| DB
-    E1 & E2 -->|réponse / document| P[WhatsAppProvider<br/>Meta · Twilio · console]
+    E1 & E2 -->|réponse / document| P[WhatsAppProvider<br/>Meta · Infobip · Twilio · console]
     P --> M
 ```
 
@@ -89,8 +89,8 @@ flowchart LR
    ([`intents.py`](app/ex1_orders/intents.py)), sans appel au LLM. Il n'existe **pas** d'outil de confirmation.
 3. **Idempotence partout.** Webhook rejoué → traité une fois (`message.id` en clé primaire).
    Double validation → stock réservé une fois. Même ordonnance → envoyée une fois.
-4. **Fournisseur WhatsApp interchangeable.** Une interface (`WhatsAppProvider`), trois implémentations :
-   `meta` (WhatsApp Cloud API), `twilio` (WhatsApp via Twilio) et `console` (simulateur).
+4. **Fournisseur WhatsApp interchangeable.** Une interface (`WhatsAppProvider`), quatre implémentations :
+   `meta` (WhatsApp Cloud API), `infobip` et `twilio` (partenaires officiels de WhatsApp) et `console` (simulateur).
    Changement par **une** variable d'environnement, sans toucher au code métier.
 5. **Configuration sans code** : `.env` (secrets, numéro PIOLET, modèle), `config/catalog.yaml`,
    `config/doctor.yaml` (rechargé à chaud).
@@ -179,7 +179,24 @@ uv run python scripts/simulate.py --doctor        # patient → médecin (Ex2)
 4. Meta → *WhatsApp > Configuration* : Callback URL `https://<id>.ngrok-free.app/webhook`, Verify token = `WHATSAPP_VERIFY_TOKEN`, abonnement au champ `messages`.
 5. Pour tester avec votre numéro : l'ajouter comme destinataire du numéro de test Meta.
 
-### WhatsApp réel — option B : Twilio (alternative prête)
+### WhatsApp réel — option B : Infobip (utilisé pour la démo)
+1. Compte Infobip (essai gratuit) → *Guide* : envoyer le message de test, puis répondre depuis WhatsApp au
+   numéro de test **+44 7860 088970** (ouvre la fenêtre de 24 h).
+2. `.env` : `WHATSAPP_PROVIDER=infobip`, `INFOBIP_API_KEY`, `INFOBIP_BASE_URL`, `INFOBIP_WEBHOOK_SECRET`
+   (valeur aléatoire), `EX1_PHONE_NUMBER_ID=447860088970`, `PUBLIC_BASE_URL=https://<id>.ngrok-free.app`.
+3. `uv run uvicorn app.main:app` puis `ngrok http 8000`.
+4. Infobip → *Developer Tools › Subscription Management* : canal **WhatsApp**, événement **Inbound message**,
+   URL `https://<id>.ngrok-free.app/webhook?token=<INFOBIP_WEBHOOK_SECRET>`.
+
+Sécurité Infobip : les webhooks Infobip ne sont pas signés ; l'URL porte un secret (`?token=`) et/ou le profil de
+notification envoie une authentification HTTP Basic — les deux sont comparés en temps constant à
+`INFOBIP_WEBHOOK_SECRET`. La clé API n'est envoyée qu'à l'hôte `INFOBIP_BASE_URL` (même pour télécharger un média).
+Les ordonnances sont servies par les mêmes liens signés et temporaires que pour Twilio (ci-dessous).
+
+> L'essai Infobip n'a qu'un numéro de test : pour la démo de l'exercice 2, on le donne au médecin
+> (`phone_number_id` dans `doctor.yaml`) — ce qui illustre au passage le « numéro configurable ».
+
+### WhatsApp réel — option C : Twilio (alternative prête)
 1. Compte Twilio → *Messaging › Try it out › Send a WhatsApp message* : rejoindre la sandbox
    en envoyant `join <code>` au **+1 415 523 8886** depuis WhatsApp.
 2. `.env` : `WHATSAPP_PROVIDER=twilio`, `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`,
@@ -197,8 +214,10 @@ de référence de Twilio). Les PDF envoyés sont servis par un **lien signé HMA
 ### Variables d'environnement
 | Variable | Rôle |
 |---|---|
-| `WHATSAPP_PROVIDER` | `meta` · `twilio` · `console` (simulateur, refusé en `prod`) |
-| `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `PUBLIC_BASE_URL` | Twilio : identifiants et adresse publique (signature des webhooks, liens PDF) |
+| `WHATSAPP_PROVIDER` | `meta` · `infobip` · `twilio` · `console` (simulateur, refusé en `prod`) |
+| `INFOBIP_API_KEY`, `INFOBIP_BASE_URL`, `INFOBIP_WEBHOOK_SECRET` | Infobip : clé API, URL de base du compte, secret du webhook |
+| `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` | Twilio : identifiants |
+| `PUBLIC_BASE_URL` | Adresse publique du serveur (ngrok / Cloud Run) : liens PDF signés, signature Twilio |
 | `WHATSAPP_TOKEN`, `WHATSAPP_APP_SECRET`, `WHATSAPP_VERIFY_TOKEN` | Jeton d'envoi, vérification de signature, handshake du webhook |
 | `EX1_PHONE_NUMBER_ID` | Numéro WhatsApp de PIOLET |
 | `ANTHROPIC_API_KEY`, `LLM_MODEL` | Clé Claude ; `claude-haiku-5-5` (dev) ou `claude-sonnet-5-5` (démo) |
@@ -211,7 +230,7 @@ de référence de Twilio). Les PDF envoyés sont servis par un **lien signé HMA
 ## 🧪 Tests
 
 ```bash
-uv run pytest              # 124 tests, sans réseau, sans coût (Claude simulé par un faux client scripté)
+uv run pytest              # 134 tests, sans réseau, sans coût (Claude simulé par un faux client scripté)
 uv run pytest -m live -s   # 3 tests réels : Claude (scénario + ambiguïté) et Whisper (votre enregistrement)
 ```
 
@@ -223,6 +242,7 @@ uv run pytest -m live -s   # 3 tests réels : Claude (scénario + ambiguïté) e
 | `test_ex2.py` | Les 5 contrôles, doublons, concurrence, rechargement à chaud de `doctor.yaml` |
 | `test_webhook.py` | Handshake, signature HMAC, dédoublonnage, routage, scénarios complets via webhook |
 | `test_meta_provider.py` · `test_console_provider.py` | Format des requêtes Meta (texte, upload + document, média), sécurité des chemins |
+| `test_infobip.py` | Secret du webhook (jeton / Basic), format des messages Infobip (texte, vocal, document, accusés), appels API, scénarios Ex1 et Ex2 via webhook Infobip |
 | `test_twilio.py` | Signature (vecteur officiel Twilio), formulaires, appels API, liens signés, scénarios Ex1 et Ex2 via webhook Twilio |
 | `test_transcribe.py` | Décodage d'un vrai OGG/Opus (format WhatsApp), limites, chargement unique du modèle |
 | `test_config.py` · `test_health.py` | Validation de la configuration, démarrage |
@@ -297,8 +317,10 @@ uniquement sur `main`, après **approbation manuelle** (environnement GitHub `pr
 ## ⚠️ Limites connues et suites possibles
 
 - **Meta :** le compte Meta créé pour ce test est temporairement bloqué en envoi par Meta (erreur
-  `131031 Business Account locked`, compte récent) ; la réception fonctionne. En attendant le déblocage, le
-  fournisseur **Twilio** est prêt en alternative (même code métier, une variable à changer).
+  `131031 Business Account locked`, compte récent) ; la réception fonctionne. La démo réelle passe donc
+  par **Infobip** (partenaire officiel de WhatsApp) — même code métier, une variable à changer.
+- **Essai Infobip :** numéro de test partagé, envoi uniquement vers des numéros vérifiés, 100 messages. En production :
+  un numéro WhatsApp dédié, seule la configuration change.
 - **Sandbox Twilio :** numéro partagé, chaque testeur doit d'abord envoyer `join <code>`. En production : un numéro
   WhatsApp dédié (Twilio ou Meta), seule la configuration change.
 - **Base SQLite** pour la démo (une instance) ; Cloud SQL décrit pour la production.

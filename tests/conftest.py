@@ -32,6 +32,9 @@ def test_settings(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
         "TWILIO_ACCOUNT_SID": "",
         "TWILIO_AUTH_TOKEN": "",
         "PUBLIC_BASE_URL": "",
+        "INFOBIP_API_KEY": "",
+        "INFOBIP_BASE_URL": "",
+        "INFOBIP_WEBHOOK_SECRET": "",
     }
     for key, value in env.items():
         monkeypatch.setenv(key, value)

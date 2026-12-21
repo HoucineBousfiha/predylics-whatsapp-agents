@@ -42,7 +42,7 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
 
     # WhatsApp
-    whatsapp_provider: Literal["meta", "console", "twilio"] = "meta"
+    whatsapp_provider: Literal["meta", "console", "twilio", "infobip"] = "meta"
     whatsapp_api_version: str = "v25.0"
     whatsapp_token: SecretStr | None = None
     whatsapp_app_secret: SecretStr | None = None
@@ -50,6 +50,11 @@ class Settings(BaseSettings):
     ex1_phone_number_id: str | None = None
     twilio_account_sid: str | None = None
     twilio_auth_token: SecretStr | None = None
+    # Infobip
+    infobip_api_key: SecretStr | None = None
+    infobip_base_url: str | None = None  # per account, e.g. https://xxxxxx.api.infobip.com
+    # Checked against ?token= in the subscription URL and/or the Basic auth password.
+    infobip_webhook_secret: SecretStr | None = None
     # Public HTTPS address of this server (ngrok or Cloud Run). Twilio signs webhooks with it
     # and downloads the PDFs we send from it.
     public_base_url: str | None = None
@@ -75,6 +80,13 @@ class Settings(BaseSettings):
             required += ["whatsapp_token", "whatsapp_app_secret", "whatsapp_verify_token"]
         elif self.whatsapp_provider == "twilio":
             required += ["twilio_account_sid", "twilio_auth_token", "public_base_url"]
+        elif self.whatsapp_provider == "infobip":
+            required += [
+                "infobip_api_key",
+                "infobip_base_url",
+                "infobip_webhook_secret",
+                "public_base_url",
+            ]
         return [name.upper() for name in required if not _is_set(getattr(self, name))]
 
 

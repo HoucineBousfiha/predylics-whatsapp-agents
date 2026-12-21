@@ -25,6 +25,10 @@ logger = logging.getLogger(__name__)
 
 
 def _is_pdf(message: IncomingMessage) -> bool:
+    """False only when the metadata says it is not a PDF. Some providers (Infobip) send no
+    metadata: then the PDF parser decides after download (UNREADABLE if it is not a PDF)."""
+    if not message.mime_type and not message.filename:
+        return True
     mime = (message.mime_type or "").lower()
     return mime == "application/pdf" or (message.filename or "").lower().endswith(".pdf")
 

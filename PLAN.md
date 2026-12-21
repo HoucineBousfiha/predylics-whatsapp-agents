@@ -18,7 +18,7 @@
 | 3 | Ex1 — Business core (no AI) | ✅ done — pushed (`7ea41d3`) |
 | 4 | Ex1 — AI agent (LLM + tools) | ✅ done — 86 tests green + live test with real Claude ✅ |
 | 5 | Ex1 — Voice notes | ✅ done — pushed (`c7448b3`) · ⏳ optional: record a voice note for the live test |
-| 6 | Ex1 — End-to-end on real WhatsApp + demo | ⏸ **Meta = main provider, waiting for unlock** (retest 2026-12-22) · Twilio ready as backup |
+| 6 | Ex1 — End-to-end on real WhatsApp + demo | 🔄 **Infobip** (free trial, test sender +44 7860 088970) — provider built, 134 tests green; Meta still locked · Twilio = no trial in Morocco |
 | 7 | Ex2 — Lab result in → prescription out | ✅ done — 111 tests green, simulator OK |
 | 8 | Containerize & deploy on Cloud Run | ✅ image builds & runs (Mac) · deploy = proposed (needs GCP project) |
 | 9 | Terraform `infra/main.tf` | ✅ valid (Terraform 1.17.3, google 8.12.0) |
@@ -341,6 +341,23 @@ WhatsApp's terms, risk of ban).
 - Only if Meta stays locked: Twilio account + sandbox `join <code>` → `.env` (`WHATSAPP_PROVIDER=twilio`, SID, token,
   `EX1_PHONE_NUMBER_ID=14155238886`, `PUBLIC_BASE_URL=<ngrok URL>`) → webhook → videos.
 
+### Phase 6c — Infobip provider (**used for the demo**, built 2026-12-21)
+Why: Meta stays locked (131031, needs business verification), Twilio has no trial in Morocco. Infobip's free trial
+(no card) gives a shared WhatsApp test sender **+44 7860 088970**, 100 messages, 14 days, verified recipients only;
+inbound messages from the activated number are mapped to our account.
+- [x] Trial active, test message received on the phone, reply sent (opens the 24 h window).
+- [x] API key `predylics-demo` created → `.env` (`INFOBIP_API_KEY`, `INFOBIP_BASE_URL`, `INFOBIP_WEBHOOK_SECRET`).
+- [x] `app/whatsapp/infobip.py` — `InfobipProvider`: `{"results": [...]}` webhooks (TEXT / VOICE / AUDIO / DOCUMENT,
+  delivery reports, seen reports ignored) · webhook secret via `?token=` or Basic auth (constant-time) ·
+  `Authorization: App <key>` · send text / **PDF by signed link** · media download only from the Infobip host ·
+  mark as read (best effort).
+- [x] Ex2: providers that send no filename/MIME (Infobip) → the PDF parser decides after download.
+- [x] **10 new tests (134 total).**
+- [ ] On the Mac: `.env` → `WHATSAPP_PROVIDER=infobip`, `EX1_PHONE_NUMBER_ID=447860088970`, `PUBLIC_BASE_URL=<ngrok>`.
+- [ ] Portal: Subscription Management → WhatsApp → Inbound message → `<ngrok>/webhook?token=<secret>`.
+- [ ] Real run Ex1 (text + voice) → **video 1**. Then `doctor.yaml`: doctor `phone_number_id: "447860088970"`, P01 = my
+  number → real run Ex2 → **video 2**. Save messages: simulator for edge cases, WhatsApp for the videos.
+
 ## Phase 7 — Ex2 Lab result in → prescription out
 
 ### Configuration without code — `config/doctor.yaml` (git-ignored; template `config/doctor.example.yaml`)
@@ -466,7 +483,7 @@ terraform ──────┘
 ## Phase 12 — Final review & submission
 
 - [ ] No secrets in the repo (`git log -p | grep -i token` check), `.env.example` only.
-- [ ] **Rotate secrets after the test:** Meta App Secret (Reset), Anthropic key (revoke `test.`), Meta tokens.
+- [ ] **Rotate secrets after the test:** Meta App Secret (Reset), Anthropic key (revoke `test.`), Meta tokens, **Infobip API key `predylics-demo`** (pasted in chat).
 - [ ] Fresh clone → install → tests pass.
 - [ ] Re-test both WhatsApp demos one last time.
 - [ ] Repo public (or reviewer invited).
@@ -495,3 +512,4 @@ terraform ──────┘
 | 2026-12-21 | **Phases 9–10 written:** Dockerfile, Terraform (Cloud Run + runtime SA + secrets + bucket + registry), GitHub Actions pipeline. |
 | 2026-12-21 | **Phase 11:** full French README (deliverables map, architecture, tested vs proposed). |
 | 2026-12-21 | **Twilio provider** built as a backup (HMAC-SHA1 webhooks, signed PDF links; 124 tests green). Decision: keep **Meta** as main provider, retest tomorrow. |
+| 2026-12-21 | Twilio: no trial in Morocco. **Infobip** free trial works (test sender +44 7860 088970, message received). `InfobipProvider` built; 134 tests green. |
