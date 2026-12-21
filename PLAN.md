@@ -1,0 +1,380 @@
+# PLAN — Technical Test: Software Engineer & Agentic AI Engineer (Predylics)
+
+> Goal: deliver **both exercises** + Terraform sketch + CI/CD pipeline in **one GitHub repo**,
+> with a README that maps every deliverable and separates **tested commands** from **proposed steps**.
+>
+> Order of work: Phase 0 → 12. Each phase ends with a ✅ milestone. Don't start a phase before
+> the previous milestone works.
+
+---
+
+## Progress tracker
+
+| # | Phase | Status |
+|---|-------|--------|
+| 0 | Decisions, accounts & tools | ✅ done (Meta sending locked → see blocker log) |
+| 1 | Repo skeleton & configuration | ⏳ built & tested — waiting for first push |
+| 2 | WhatsApp foundation (echo bot) | ☐ |
+| 3 | Ex1 — Business core (no AI) | ☐ |
+| 4 | Ex1 — AI agent (LLM + tools) | ☐ |
+| 5 | Ex1 — Voice notes | ☐ |
+| 6 | Ex1 — End-to-end on real WhatsApp + demo | ☐ |
+| 7 | Ex2 — Lab result in → prescription out | ☐ |
+| 8 | Containerize & deploy on Cloud Run | ☐ |
+| 9 | Terraform `infra/main.tf` | ☐ |
+| 10 | CI/CD `.github/workflows/ci.yml` | ☐ |
+| 11 | README (deliverables map, tested vs proposed) | ☐ |
+| 12 | Final review & submission email | ☐ |
+
+---
+
+## Phase 0 — Decisions, accounts & tools
+
+### Decisions
+- [x] **Language/stack:** Python 3.12 + FastAPI ✅
+- [x] **LLM provider:** Claude (Anthropic API) ✅ — `claude-haiku-5-5` for development, `claude-sonnet-5-5` for the demo (switch via `LLM_MODEL`)
+- [x] **Transcription:** faster-whisper, run locally (free, no API key, `language="fr"`) ✅
+- [x] **WhatsApp provider:** Meta WhatsApp Cloud API directly ✅
+- [ ] **Database:** SQLite locally (SQLAlchemy) → Firestore or Cloud SQL on GCP (described in Terraform).
+
+### Accounts to create
+- [x] **Meta for Developers** account → create an app of type *Business* → add the **WhatsApp** product.
+  - [x] In *WhatsApp > API Setup*: note the **test phone number**, **Phone number ID**, **WhatsApp Business Account ID**.
+  - [x] Add your personal WhatsApp number as a **recipient** (max 5 with the test number; unlisted numbers get error 131030).
+  - [ ] Create a **System User** + **permanent access token** (the temporary one expires after ~24 h).
+  - [x] Note the **App Secret** (used to verify webhook signatures).
+  - [ ] *Ex1 and Ex2 are two different businesses:* ideally create **two test numbers / apps** (one "PIOLET", one "Cabinet médical").
+- [x] **Anthropic API key** — create a dedicated key `predylics-test` (no transcription key needed with faster-whisper).
+- [ ] **Google Cloud** project (billing enabled) — for Cloud Run + Terraform.
+- [ ] **GitHub** repo (public, or private + invite the reviewer).
+
+### Local tools
+- [ ] Python 3.12, `uv` or `pip`, Git, Docker
+- [ ] `ngrok` (public HTTPS URL for the webhook while developing)
+- [ ] `gcloud` CLI, `terraform` CLI
+
+✅ **Milestone:** you can send the `hello_world` template from the Meta dashboard to your phone.
+
+### ⚠️ Blocker log — 2026-12-21
+- Inbound works (webhook received "Hello" from +212…).
+- Outbound fails: status `failed`, **error 131031 "Business Account locked"** (new portfolio auto-restricted).
+- [ ] Check *Business Support Home / Account quality* for Houcine Dev → request review if offered.
+- [ ] Complete *Business info* (address, website/page).
+- [x] Re-tested 17:07 with fresh token: API accepted (wamid returned) → webhook status `failed` 131031 again.
+- [ ] Re-test tomorrow morning (send "Bonjour" first, then command B).
+- [ ] Optional: report to Meta developer support (WABA 1494932125507233, error 131031, new test account).
+- [ ] **Plan B (if still locked after ~24 h):** Twilio WhatsApp Sandbox.
+- Not blocking: Phases 1, 3, 4 are built and tested locally with a simulator.
+
+### Design decision from this blocker
+WhatsApp layer = one interface `WhatsAppProvider` (`send_text`, `send_document`, `download_media`, `parse_webhook`)
+with two implementations: `MetaCloudProvider` and `TwilioProvider`, chosen by `WHATSAPP_PROVIDER=meta|twilio` in `.env`.
+
+---
+
+## Phase 1 — Repo skeleton & configuration
+
+### Target structure
+```
+predylics-whatsapp-agents/
+├── app/
+│   ├── main.py                 # FastAPI app, mounts routes
+│   ├── config.py               # settings from env / YAML (pydantic-settings)
+│   ├── router.py               # routes an incoming message to Ex1 or Ex2 by phone_number_id
+│   ├── whatsapp/
+│   │   ├── base.py             # WhatsAppProvider interface
+│   │   ├── meta.py             # Meta Cloud API provider
+│   │   ├── twilio.py           # Twilio provider (fallback)
+│   │   ├── webhook.py          # GET verify + POST receive
+│   │   ├── signature.py        # X-Hub-Signature-256 check
+│   │   ├── client.py           # send text / upload media / send document / download media
+│   │   └── models.py           # parsed webhook payloads
+│   ├── common/
+│   │   ├── db.py               # engine, session, transactions
+│   │   └── dedupe.py           # processed message IDs (idempotency)
+│   ├── ex1_orders/
+│   │   ├── catalog.py          # products, stock, reservations
+│   │   ├── pricing.py          # quantity + totals (pure functions)
+│   │   ├── quotes.py           # quote versioning, validation, cancel
+│   │   ├── tools.py            # LLM tool definitions → call domain functions
+│   │   ├── agent.py            # LLM loop with tool calling
+│   │   ├── prompts.py          # system prompt (French)
+│   │   ├── messages.py         # French message templates (devis, confirmation…)
+│   │   └── transcribe.py       # voice note → text
+│   └── ex2_medical/
+│       ├── registry.py         # doctor config: patients, authorized prescriptions
+│       ├── pdf_check.py        # extract text, find "patient ID" in the bilan
+│       ├── ledger.py           # sent-prescriptions log (no double sends)
+│       └── handler.py          # full flow
+├── config/
+│   ├── catalog.yaml            # Ex1 catalogue seed (STD / HYD / MINI)
+│   └── doctor.yaml             # Ex2 doctor number + patients + prescription files
+├── data/ordonnances/           # Ex2 PDFs (ordonnance-P01.pdf, ordonnance-P02.pdf)
+├── samples/                    # bilan-P01.pdf, bilan-P02.pdf (for tests/demo)
+├── tests/
+├── infra/main.tf
+├── .github/workflows/ci.yml
+├── Dockerfile
+├── pyproject.toml
+├── .env.example
+├── README.md
+└── PLAN.md
+```
+
+### Tasks
+- [ ] `git init` (on your Mac) · [x] `.gitignore` (`.env`, `*.db`, `__pycache__`, `.terraform/`)
+- [x] `pyproject.toml` with deps: `fastapi uvicorn httpx pydantic-settings sqlalchemy pyyaml pypdf anthropic faster-whisper`; dev: `pytest ruff`
+- [x] `.env.example` — every secret/setting, **no real values**:
+  ```
+  WHATSAPP_TOKEN=
+  WHATSAPP_APP_SECRET=
+  WHATSAPP_VERIFY_TOKEN=
+  EX1_PHONE_NUMBER_ID=        # PIOLET number (configurable)
+  EX2_PHONE_NUMBER_ID=        # doctor's number (configurable)
+  ANTHROPIC_API_KEY=
+  LLM_MODEL=claude-haiku-5-5
+  WHISPER_MODEL=small           # faster-whisper model size
+  DATABASE_URL=sqlite:///./local.db
+  DOCTOR_CONFIG_PATH=config/doctor.yaml
+  CATALOG_PATH=config/catalog.yaml
+  ```
+- [x] `config.py` loads env + YAML; app fails fast with a clear error if something is missing.
+- [x] `GET /health` endpoint.
+
+✅ **Milestone:** `uvicorn app.main:app --reload` runs, `/health` returns `ok`, `pytest` runs (0 tests).
+
+---
+
+## Phase 2 — WhatsApp foundation (echo bot)
+
+- [ ] **Webhook verification (GET):** return `hub.challenge` if `hub.verify_token` matches.
+- [ ] **Receive (POST):**
+  - [ ] Verify `X-Hub-Signature-256` (HMAC-SHA256 of raw body with App Secret) → 401 if invalid.
+  - [ ] Parse `entry[].changes[].value` → `metadata.phone_number_id`, `contacts`, `messages[]`.
+  - [ ] Ignore `statuses` events (sent/delivered/read).
+  - [ ] **Dedupe** on `message.id` (store processed IDs; Meta retries webhooks).
+  - [ ] Answer **200 fast**; do the work in a background task.
+- [ ] **Client:** `send_text(to, body, phone_number_id)`, `mark_as_read(message_id)`.
+- [ ] **Router:** `phone_number_id == EX1_PHONE_NUMBER_ID` → Ex1 handler; `EX2_…` → Ex2 handler.
+- [ ] Run `ngrok http 8000` → set Callback URL + Verify Token in Meta *WhatsApp > Configuration* → subscribe to `messages`.
+- [ ] Tests: signature valid/invalid, verify handshake, dedupe.
+
+✅ **Milestone:** you write on WhatsApp → bot replies "Echo: …". Sending the same webhook twice only replies once.
+
+---
+
+## Phase 3 — Ex1 Business core (no AI yet)
+
+> Rule: **all numbers come from code**, never from the LLM.
+
+- [ ] **Data model**
+  - `products(ref, name, surface_m2, unit_price_cents, stock)`
+  - `conversations(wa_id, phone_number_id, created_at)`
+  - `quotes(id, wa_id, number, status[active|replaced|cancelled|confirmed], created_at)`
+  - `quote_lines(quote_id, ref, quantity, unit_price_cents, line_total_cents)`
+  - `orders(id, quote_id UNIQUE, wa_id, total_cents, created_at)`
+  - `reservations(order_id, ref, quantity)`
+- [ ] Seed from `config/catalog.yaml`:
+  | Ref | Name | Surface | Price | Stock |
+  |---|---|---|---|---|
+  | STD | Standard | 3 m² | 9,20 € | 40 |
+  | HYD | Hydrofuge grand format | 3 m² | 14,80 € | 12 |
+  | MINI | Hydrofuge compacte | 1,5 m² | 8,90 € | 20 |
+- [ ] **pricing.py** (pure functions)
+  - `plates_for_area(area_m2, surface_m2) = ceil(area / surface)` → 7 m² STD = **3**
+  - `line_total = qty × unit_price` (integers in cents — no float errors)
+  - `format_eur(7400) → "74,00 €"`
+- [ ] **quotes.py**
+  - `create_quote(wa_id, lines)` → checks stock, number = last + 1, previous active → `replaced`
+  - `confirm_quote(wa_id, number)` → in **one transaction**: quote must be `active`, re-check stock,
+    decrement stock, create order + reservations, status `confirmed`.
+    Already confirmed → return existing order (**idempotent**). Replaced/cancelled → refused with reason.
+  - `cancel_active_quote(wa_id)`
+- [ ] **messages.py** (French templates) — must match the spec:
+  > Devis 2 • Remplace le devis 1. Plaque hydrofuge grand format (HYD), 5 pièces à 14,80 € chacune.
+  > Total à payer 74,00 €. Pour commander, écrivez ou dites « Je valide le devis 2 ».
+  > Vous pouvez aussi modifier la demande ou répondre « Annuler ».
+
+  > Votre commande est confirmée !
+- [ ] **Unit tests**
+  - [ ] 7 m² STD → 3 plates, 27,60 €
+  - [ ] 5 HYD → 74,00 €
+  - [ ] Devis 2 replaces devis 1; validating devis 1 is refused
+  - [ ] Confirm twice → stock decremented once
+  - [ ] Quantity > stock → refused with available quantity
+  - [ ] Cancel → nothing can be confirmed
+
+✅ **Milestone:** the whole scenario passes as a pytest test, without WhatsApp or LLM.
+
+---
+
+## Phase 4 — Ex1 AI agent (LLM + tools)
+
+- [ ] **Tools** exposed to the LLM (thin wrappers over Phase 3):
+  - `search_catalog(query)` → matching products (helps with "hydrofuge" ambiguity)
+  - `compute_quantity(ref, area_m2 | pieces)` → number of plates
+  - `check_stock(ref, quantity)`
+  - `create_quote(lines[])` → returns the formatted devis text
+  - `confirm_quote(number)`
+  - `cancel_quote()`
+- [ ] **System prompt** (French): role (PIOLET order assistant), never invent prices/stock,
+  always use tools, **ask a question when ambiguous** (e.g. "hydrofuge" → HYD or MINI?),
+  short WhatsApp-style replies, only validate on an explicit "je valide le devis N".
+- [ ] **Conversation memory:** last N messages per `wa_id` + current active quote injected in context.
+- [ ] **Guardrails in code:** devis/confirmation texts come from `messages.py`, not free LLM text;
+  validation intent is also checked by regex (`valide.*devis\s*(\d+)`).
+- [ ] Fallback reply if the LLM/API fails ("Désolé, petit souci technique, pouvez-vous répéter ?").
+- [ ] **Scenario tests** with a mocked LLM + one optional live test (`pytest -m live`).
+
+✅ **Milestone:** in a local CLI/chat simulator, the full 4-step scenario works with the real LLM.
+
+---
+
+## Phase 5 — Ex1 Voice notes
+
+- [ ] Webhook `type == "audio"` → `GET /{media_id}` to get URL → download with Bearer token (immediately).
+- [ ] Transcribe the `.ogg` (opus) with faster-whisper (`language="fr"`, model loaded once at startup).
+- [ ] Optionally echo "🎙️ J'ai compris : « … »" so the client can see what was understood.
+- [ ] Transcript goes into the same agent flow as text.
+- [ ] Errors: empty/failed transcription → ask the client to rewrite or resend.
+
+✅ **Milestone:** voice note "Il me faut sept mètres carrés de plaques standard" → Devis 1.
+
+---
+
+## Phase 6 — Ex1 End-to-end on real WhatsApp + demo
+
+- [ ] Run the full scenario on your phone (text **and** voice).
+- [ ] Run all edge cases:
+  - [ ] Validate a replaced quote / a non-existing quote / with no quote
+  - [ ] Stock too low (e.g. 15 HYD)
+  - [ ] Unknown product
+  - [ ] "Plutôt 8" (quantity change only)
+  - [ ] Ambiguous "plaques hydrofuges"
+  - [ ] "Annuler"
+  - [ ] Off-topic message
+- [ ] **Record a demo video** (screen-record phone + optional terminal logs) — 1–2 min.
+- [ ] Write in README how a reviewer can test with **their own number** (add as recipient or provide yours).
+
+✅ **Milestone:** demo video recorded, Ex1 done.
+
+---
+
+## Phase 7 — Ex2 Lab result in → prescription out
+
+### Configuration (no code change needed)
+`config/doctor.yaml`:
+```yaml
+doctor:
+  phone_number_id: "${EX2_PHONE_NUMBER_ID}"   # doctor's WhatsApp number — configurable
+patients:
+  - patient_id: P01
+    whatsapp: "2126XXXXXXXX"                   # sender number (international, no +)
+    prescription: data/ordonnances/ordonnance-P01.pdf
+    authorized: true                          # doctor's approval
+  - patient_id: P02
+    whatsapp: "2126YYYYYYYY"
+    prescription: data/ordonnances/ordonnance-P02.pdf
+    authorized: true
+```
+Doctor changes number / PDFs by editing this file or swapping files in `data/ordonnances/`
+(on GCP: a Cloud Storage bucket — described in Terraform).
+
+### Flow
+1. [ ] Receive `type == "document"` with `mime_type == application/pdf` (else polite reply).
+2. [ ] **Identify sender:** `from` (wa_id) → patient in `doctor.yaml`. Unknown → no prescription, neutral reply.
+3. [ ] Download PDF, extract text (`pypdf`), find `Identifiant patient fictif / P0X`.
+4. [ ] **Cross-check:** ID in the PDF must equal the sender's patient ID. Mismatch → send nothing, log it.
+5. [ ] Check prescription exists **and** `authorized: true`.
+6. [ ] **No double send:** ledger with UNIQUE `(patient_id, prescription_sha256)` +
+   dedupe on `message.id`. Already sent → "Votre ordonnance vous a déjà été transmise."
+7. [ ] Upload PDF (Media API) → send as `document` **to the same `from`** with filename + caption.
+8. [ ] Log every decision (received, matched, sent / refused + reason).
+
+### Tests
+- [ ] P01 sends bilan-P01 → gets ordonnance-P01
+- [ ] P01 sends bilan-P02 → **nothing sent** (ID mismatch)
+- [ ] Unknown number → nothing sent
+- [ ] Same webhook twice / same bilan twice → one send
+- [ ] Prescription not authorized → nothing sent
+- [ ] Non-PDF document → polite refusal
+
+✅ **Milestone:** real WhatsApp test with `bilan-P01.pdf` → `ordonnance-P01.pdf` received once. Short demo video.
+
+---
+
+## Phase 8 — Containerize & deploy on Cloud Run
+
+- [ ] `Dockerfile` (python:3.12-slim, non-root user, `uvicorn` on `$PORT`).
+- [ ] `docker build` + `docker run` locally → `/health` OK.
+- [ ] Artifact Registry repo → `docker push`.
+- [ ] Secrets in **Secret Manager** (WhatsApp token, app secret, LLM keys).
+- [ ] `gcloud run deploy` with a dedicated **service account** and secrets mounted as env.
+- [ ] Database: Cloud SQL or Firestore (SQLite does not persist on Cloud Run).
+- [ ] Point Meta webhook to the Cloud Run URL → re-test both scenarios.
+
+✅ **Milestone:** both exercises work against the Cloud Run URL (no ngrok).
+
+---
+
+## Phase 9 — Terraform `infra/main.tf`
+
+Required by the test: **project, region, image as variables**; at least **one app service + its
+runtime identity + the link between them**; other resources can be comments.
+
+- [ ] `variable "project_id"`, `variable "region"`, `variable "image"`
+- [ ] `provider "google"`
+- [ ] `google_service_account "app"` (runtime identity)
+- [ ] `google_cloud_run_v2_service "app"` with `template.service_account = google_service_account.app.email`
+- [ ] `google_cloud_run_v2_service_iam_member` → `allUsers` invoker (Meta must reach the webhook)
+- [ ] `google_secret_manager_secret` + `google_secret_manager_secret_iam_member` (SA can read secrets)
+- [ ] Comments for: Artifact Registry, Firestore/Cloud SQL, Cloud Storage bucket for prescriptions,
+  Cloud Logging — role + dependencies of each.
+- [ ] Run `terraform fmt` and `terraform validate` (→ "tested commands" in README);
+  `terraform plan/apply` → "proposed steps" unless actually run.
+
+✅ **Milestone:** `terraform validate` passes.
+
+---
+
+## Phase 10 — CI/CD `.github/workflows/ci.yml`
+
+- [ ] **Triggers:** `pull_request` (all branches), `push` to `main`.
+- [ ] **Jobs & dependencies:**
+  1. `lint` — `ruff check .`
+  2. `test` — `pytest` (mocked LLM/WhatsApp) — `needs: lint`
+  3. `terraform` — `terraform fmt -check` + `terraform validate` (parallel to test)
+  4. `build` — docker build (+ push to Artifact Registry on `main`) — `needs: [test, terraform]`
+  5. `deploy` — `gcloud run deploy` — only on `main`, `needs: build`, GitHub **environment** with approval,
+     auth via **Workload Identity Federation** (no JSON keys).
+- [ ] **Stop conditions:** any failing job stops the chain; deploy never runs on PRs.
+- [ ] Push and see the pipeline green (at least lint/test/terraform).
+
+✅ **Milestone:** green pipeline run visible on GitHub.
+
+---
+
+## Phase 11 — README
+
+- [ ] Short project overview + architecture diagram (Mermaid).
+- [ ] **Deliverables map** (table): Ex1 code, Ex2 code, demo videos, `infra/main.tf`, `ci.yml`, tests.
+- [ ] Setup: Meta app steps, `.env`, run locally, ngrok, test with your own number.
+- [ ] How to change config **without code** (catalogue, doctor number, prescriptions).
+- [ ] Design choices: LLM understands / code computes; idempotency; quote versioning; recipient safety.
+- [ ] **Tested commands ✅** vs **Proposed steps 📝** — two clearly separated sections.
+- [ ] Limits & next steps (e.g. multi-items, payment, human handover, real patient auth).
+
+✅ **Milestone:** someone who never saw the project can run it from the README alone.
+
+---
+
+## Phase 12 — Final review & submission
+
+- [ ] No secrets in the repo (`git log -p | grep -i token` check), `.env.example` only.
+- [ ] Fresh clone → install → tests pass.
+- [ ] Re-test both WhatsApp demos one last time.
+- [ ] Repo public (or reviewer invited).
+- [ ] Reply **to the original email** (contact@predylics.com) with: GitHub link, demo videos,
+  how to test, and availability for the CTO interview.
+
+✅ **Milestone:** email sent. 🎯

@@ -1,0 +1,20 @@
+# Doctor configuration - the doctor edits this file, no code change needed.
+# Copy it to config/doctor.yaml (git-ignored) and put the real values there.
+doctor:
+  name: Cabinet medical (demo)
+  # The doctor's WhatsApp number: Meta "Phone number ID" (or Twilio sender "whatsapp:+1...")
+  phone_number_id: "000000000000000"
+
+patients:
+  - patient_id: P01
+    # Patient's WhatsApp number, international format ("+", spaces and dashes are accepted)
+    whatsapp: "212600000001"
+    # Prescription prepared by the doctor for this patient
+    prescription: data/ordonnances/ordonnance-P01.pdf
+    # Doctor's approval: the prescription is sent only when this is true
+    authorized: true
+
+  - patient_id: P02
+    whatsapp: "212600000002"
+    prescription: data/ordonnances/ordonnance-P02.pdf
+    authorized: true

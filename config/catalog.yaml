@@ -1,0 +1,25 @@
+# PIOLET catalogue - edit this file to change products, prices or stock (no code change).
+# unit_price: price of ONE plate, in EUR (quoted to keep exact decimals).
+# surface_m2: area covered by ONE plate.
+# aliases: words clients use; helps the agent map requests. Keep ambiguous words
+# (e.g. "hydrofuge" alone) OUT of aliases so the agent asks a clarifying question.
+currency: EUR
+products:
+  - ref: STD
+    name: Plaque standard
+    surface_m2: "3"
+    unit_price: "9.20"
+    stock: 40
+    aliases: [standard, plaque standard, plaques standard]
+  - ref: HYD
+    name: Plaque hydrofuge grand format
+    surface_m2: "3"
+    unit_price: "14.80"
+    stock: 12
+    aliases: [hydrofuge grand format, plaque hydrofuge grand format, plaques hydrofuges grand format]
+  - ref: MINI
+    name: Plaque hydrofuge compacte
+    surface_m2: "1.5"
+    unit_price: "8.90"
+    stock: 20
+    aliases: [hydrofuge compacte, hydrofuge petit format, plaque hydrofuge compacte]
