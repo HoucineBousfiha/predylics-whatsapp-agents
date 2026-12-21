@@ -36,10 +36,20 @@ Test technique **Software Engineer & Agentic AI Engineer** — deux agents Whats
 
 ## 🎬 Démo
 
-| Démo | Lien |
-|---|---|
-| Exercice 1 — scénario du test sur WhatsApp (texte + note vocale) | *à ajouter* |
-| Exercice 2 — résultat PDF → ordonnance | *à ajouter* |
+📁 **Vidéos : [dossier Google Drive](https://drive.google.com/drive/folders/1hL97-dglQmDO1oWCLhY8tK8VWMcKTVQz?usp=sharing)**
+
+| Vidéo | Durée | Ce qu'elle montre |
+|---|---|---|
+| `demo-ex1-commande.mp4` — Exercice 1 (PIOLET) | 2 min 25 | Salutation → **note vocale** transcrite (« 7 m² de plaques standard ») → **Devis 1** (27,60 €) → « plutôt des hydrofuges » → **question de clarification** (HYD ou MINI) → **Devis 2 • Remplace le devis 1** (74,00 €) → « Je valide le devis 2 » → **« Votre commande est confirmée ! »** → remerciement |
+| `demo-ex2-ordonnance.mp4` — Exercice 2 (médecin) | 2 min 14 | `doctor.yaml` (numéro du médecin et ordonnances configurables sans code) → demande du PDF → **bilan PDF de P01 → ordonnance-P01.pdf reçue sur WhatsApp** → remerciement → question médicale refusée (renvoi vers le cabinet) → même bilan renvoyé : **pas de doublon** → bilan d'un autre patient : **rien n'est envoyé** |
+
+**Comment lire ces vidéos.** À gauche, le simulateur où le client écrit ; à droite, **le vrai WhatsApp du
+téléphone**, qui reçoit les réponses du bot (texte et PDF) via l'API Infobip. Le compte Meta créé pour le test
+est bloqué en envoi (`131031`) et le numéro d'essai Infobip ne transmet pas les messages entrants : les vidéos
+utilisent donc le mode `hybrid` (entrée simulée, **sortie réelle**), décrit dans
+[WhatsApp réel — option B](#whatsapp-réel--option-b--infobip-utilisé-pour-la-démo). Avec un numéro WhatsApp
+débloqué, seule la variable `WHATSAPP_PROVIDER` change (`meta`, `infobip` ou `twilio`) ; le code métier est
+identique.
 
 Le même parcours est reproductible sans compte Meta avec le [simulateur](#simulateur-whatsapp-local) :
 
@@ -57,7 +67,7 @@ client > Bonjour, il me faut 4 plaques hydrofuges
 bot    > Souhaitez-vous des plaques hydrofuges grand format HYD (3 m², 14,80 € la plaque)
          ou compactes MINI (1,5 m², 8,90 € la plaque) ?
 ```
-*(réponses réelles de Claude Haiku 5.5, test `uv run pytest -m live -s`)*
+*(réponses réelles de Claude Haiku 5.5, test `uv run pytest -m live -s` ; les vidéos utilisent Claude Sonnet 5.5)*
 
 ---
 

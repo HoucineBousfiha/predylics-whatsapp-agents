@@ -18,13 +18,13 @@
 | 3 | Ex1 — Business core (no AI) | ✅ done — pushed (`7ea41d3`) |
 | 4 | Ex1 — AI agent (LLM + tools) | ✅ done — 86 tests green + live test with real Claude ✅ |
 | 5 | Ex1 — Voice notes | ✅ done — pushed (`c7448b3`) · ⏳ optional: record a voice note for the live test |
-| 6 | Ex1 — End-to-end on real WhatsApp + demo | 🔄 **Infobip** (free trial, test sender +44 7860 088970) — provider built, 134 tests green; Meta still locked · Twilio = no trial in Morocco |
+| 6 | Ex1 — End-to-end on real WhatsApp + demo | ✅ video recorded (hybrid mode: replies delivered on the real phone via Infobip) |
 | 7 | Ex2 — Lab result in → prescription out | ✅ done — 111 tests green, simulator OK |
 | 8 | Containerize & deploy on Cloud Run | ✅ image builds & runs (Mac) · deploy = proposed (needs GCP project) |
 | 9 | Terraform `infra/main.tf` | ✅ valid (Terraform 1.17.3, google 8.12.0) |
 | 10 | CI/CD `.github/workflows/ci.yml` | ✅ green on GitHub (run #1: 2 min 34 s) |
-| 11 | README (deliverables map, tested vs proposed) | ✅ written (FR) · demo links to add |
-| 12 | Final review & submission email | ☐ |
+| 11 | README (deliverables map, tested vs proposed) | ✅ written (FR) · demo videos linked (Google Drive) |
+| 12 | Final review & submission email | ⏭ next |
 
 ---
 
@@ -522,3 +522,4 @@ terraform ──────┘
 | 2026-12-21 | Decision: **no paid provider**. Built `WHATSAPP_PROVIDER=hybrid` (simulator in, real WhatsApp out via Infobip); 138 tests green. Next: record Ex1 + Ex2 videos in hybrid mode. |
 | 2026-12-21 | Demo bug: "Merci, bonne journée" after confirmation -> model created Devis 3. Fix: deterministic courtesy reply (`is_courtesy`) + prompt rule 9; regression test. 148 tests green. |
 | 2026-12-21 | Ex2 demo: real prescription PDF delivered on the phone via Infobip. Texts made context-aware (name, thanks before/after delivery, no medical answers -> contact the practice); courtesy detection handles "Mercii", "Merci bcp". 152 tests green. |
+| 2026-12-21 | Both demo videos recorded, edited (crop) and uploaded to Google Drive; README demo section filled. |
