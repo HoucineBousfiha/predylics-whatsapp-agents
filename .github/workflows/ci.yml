@@ -1,0 +1,114 @@
+# CI/CD — runs on every pull request and every push to main.
+#
+#   lint ──▶ test ──┐
+#                   ├──▶ docker (build + smoke test) ──▶ deploy (main only, Cloud Run)
+#   terraform ──────┘
+#
+# A failing job stops everything after it. "deploy" only runs on main, after manual approval
+# (GitHub environment "production"), and only once the GCP variables are configured.
+name: CI/CD
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  UV_VERSION: "0.14.0"
+
+jobs:
+  lint:
+    name: Lint (ruff)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+      - run: uv sync --frozen
+      - run: uv run ruff check .
+      - run: uv run ruff format --check .
+
+  test:
+    name: Tests (pytest)
+    needs: lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: true
+      - run: uv sync --frozen
+      # unit + integration tests; "live" tests (real Claude / Whisper) are excluded by default
+      - run: uv run pytest
+
+  terraform:
+    name: Terraform (fmt + validate)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: hashicorp/setup-terraform@v3
+      - run: terraform -chdir=infra fmt -check -diff
+      - run: terraform -chdir=infra init -backend=false -input=false
+      - run: terraform -chdir=infra validate
+
+  docker:
+    name: Docker build + smoke test
+    needs: [test, terraform]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      # WHISPER_MODEL empty: skips the 480 MB model download to keep CI fast
+      - run: docker build --build-arg WHISPER_MODEL= -t app:${{ github.sha }} .
+      - name: Start the container and check /health
+        run: |
+          docker run -d --name app -p 8080:8080 \
+            -e APP_ENV=local -e WHATSAPP_PROVIDER=console -e WHISPER_MODEL= \
+            -e DOCTOR_CONFIG_PATH=config/doctor.example.yaml \
+            app:${{ github.sha }}
+          for i in $(seq 1 30); do
+            if curl -fsS http://localhost:8080/health; then exit 0; fi
+            sleep 1
+          done
+          docker logs app
+          exit 1
+
+  deploy:
+    name: Deploy to Cloud Run
+    needs: docker
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.GCP_PROJECT_ID != ''
+    runs-on: ubuntu-latest
+    environment: production # required reviewers = manual approval
+    permissions:
+      contents: read
+      id-token: write # Workload Identity Federation: no service-account key stored in GitHub
+    env:
+      REGION: ${{ vars.GCP_REGION || 'europe-west1' }}
+      IMAGE: ${{ vars.GCP_REGION || 'europe-west1' }}-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/apps/predylics-whatsapp-agents:${{ github.sha }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ vars.GCP_WIF_PROVIDER }}
+          service_account: ${{ vars.GCP_DEPLOY_SA }}
+      - uses: google-github-actions/setup-gcloud@v2
+      - run: gcloud auth configure-docker "$REGION-docker.pkg.dev" --quiet
+      - run: docker build -t "$IMAGE" . # with the Whisper model baked in
+      - run: docker push "$IMAGE"
+      - run: |
+          gcloud run deploy predylics-whatsapp-agents \
+            --image "$IMAGE" --region "$REGION" --quiet
+      - name: Smoke test the deployed service
+        run: |
+          URL=$(gcloud run services describe predylics-whatsapp-agents --region "$REGION" --format 'value(status.url)')
+          curl -fsS "$URL/health"

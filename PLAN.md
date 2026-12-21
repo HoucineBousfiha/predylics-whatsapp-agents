@@ -19,10 +19,10 @@
 | 4 | Ex1 — AI agent (LLM + tools) | ✅ done — 86 tests green + live test with real Claude ✅ |
 | 5 | Ex1 — Voice notes | ✅ done — pushed (`c7448b3`) · ⏳ optional: record a voice note for the live test |
 | 6 | Ex1 — End-to-end on real WhatsApp + demo | ⏸ waiting for Meta unlock (131031) |
-| 7 | Ex2 — Lab result in → prescription out | ✅ built — 111 tests green, simulator OK |
-| 8 | Containerize & deploy on Cloud Run | ☐ |
-| 9 | Terraform `infra/main.tf` | ☐ |
-| 10 | CI/CD `.github/workflows/ci.yml` | ☐ |
+| 7 | Ex2 — Lab result in → prescription out | ✅ done — 111 tests green, simulator OK |
+| 8 | Containerize & deploy on Cloud Run | ✅ image builds & runs (Mac) · deploy = proposed (needs GCP project) |
+| 9 | Terraform `infra/main.tf` | ✅ valid (Terraform 1.17.3, google 8.12.0) |
+| 10 | CI/CD `.github/workflows/ci.yml` | ✅ written · ⏳ first green run on GitHub |
 | 11 | README (deliverables map, tested vs proposed) | ☐ |
 | 12 | Final review & submission email | ☐ |
 
@@ -373,54 +373,61 @@ P01 > /pdf samples/bilan-P02.pdf bot > Ce document ne correspond pas à votre do
 
 ## Phase 8 — Containerize & deploy on Cloud Run
 
-- [ ] `Dockerfile` (python:3.12-slim, non-root user, `uvicorn` on `$PORT`).
-- [ ] `docker build` + `docker run` locally → `/health` OK.
-- [ ] Artifact Registry repo → `docker push`.
-- [ ] Secrets in **Secret Manager** (WhatsApp token, app secret, LLM keys).
-- [ ] `gcloud run deploy` with a dedicated **service account** and secrets mounted as env.
-- [ ] Database: Cloud SQL or Firestore (SQLite does not persist on Cloud Run).
-- [ ] Point Meta webhook to the Cloud Run URL → re-test both scenarios.
-
-✅ **Milestone:** both exercises work against the Cloud Run URL (no ngrok).
+- [x] **`Dockerfile`**: python:3.12-slim + uv (`uv sync --frozen --no-dev`), **Whisper model baked in** at build
+  (`ARG WHISPER_MODEL=small`; empty = skip for fast CI builds), non-root user, `HEALTHCHECK` on `/health`, listens on `$PORT`.
+- [x] **`.dockerignore`**: no `.env`, `.venv`, tests, samples, `config/doctor.yaml` in the image.
+- [x] `docker build --build-arg WHISPER_MODEL= -t predylics-whatsapp-agents .` → built in 98 s on the Mac;
+  `docker run … console mode` → `curl /health` → `{"status":"ok","version":"0.1.0"}` ✅
+- [ ] *(proposed — needs a GCP project with billing)* Artifact Registry push + `gcloud run deploy` (done by the CI `deploy` job),
+  then Meta Callback URL → `https://<service>.run.app/webhook`.
+- Notes for Cloud Run: **CPU always allocated** (`cpu_idle = false`) because messages are processed after the fast 200;
+  `min = max = 1` instance with the SQLite demo DB; Cloud SQL described for production.
 
 ---
 
 ## Phase 9 — Terraform `infra/main.tf`
 
-Required by the test: **project, region, image as variables**; at least **one app service + its
-runtime identity + the link between them**; other resources can be comments.
+Required by the test: **project, region, image as variables**; at least **one app service + its runtime identity + the link**;
+other resources may be comments.
 
-- [ ] `variable "project_id"`, `variable "region"`, `variable "image"`
-- [ ] `provider "google"`
-- [ ] `google_service_account "app"` (runtime identity)
-- [ ] `google_cloud_run_v2_service "app"` with `template.service_account = google_service_account.app.email`
-- [ ] `google_cloud_run_v2_service_iam_member` → `allUsers` invoker (Meta must reach the webhook)
-- [ ] `google_secret_manager_secret` + `google_secret_manager_secret_iam_member` (SA can read secrets)
-- [ ] Comments for: Artifact Registry, Firestore/Cloud SQL, Cloud Storage bucket for prescriptions,
-  Cloud Logging — role + dependencies of each.
-- [ ] Run `terraform fmt` and `terraform validate` (→ "tested commands" in README);
-  `terraform plan/apply` → "proposed steps" unless actually run.
-
-✅ **Milestone:** `terraform validate` passes.
-
----
-
-## Phase 10 — CI/CD `.github/workflows/ci.yml`
-
-- [ ] **Triggers:** `pull_request` (all branches), `push` to `main`.
-- [ ] **Jobs & dependencies:**
-  1. `lint` — `ruff check .`
-  2. `test` — `pytest` (mocked LLM/WhatsApp) — `needs: lint`
-  3. `terraform` — `terraform fmt -check` + `terraform validate` (parallel to test)
-  4. `build` — docker build (+ push to Artifact Registry on `main`) — `needs: [test, terraform]`
-  5. `deploy` — `gcloud run deploy` — only on `main`, `needs: build`, GitHub **environment** with approval,
-     auth via **Workload Identity Federation** (no JSON keys).
-- [ ] **Stop conditions:** any failing job stops the chain; deploy never runs on PRs.
-- [ ] Push and see the pipeline green (at least lint/test/terraform).
-
-✅ **Milestone:** green pipeline run visible on GitHub.
+- [x] Variables: `project_id`, `region` (europe-west1), `image`, `service_name`, `ex1_phone_number_id`, `llm_model`.
+- [x] **Resources (9):** `google_project_service` (APIs) · `google_service_account.runtime` ·
+  `google_secret_manager_secret` ×4 (WhatsApp token, App Secret, verify token, Anthropic key — values added with
+  `gcloud`, never in state) + `secretAccessor` for the runtime SA · `google_storage_bucket.doctor_files` (doctor.yaml +
+  prescriptions, versioned, private) + `objectViewer` · `google_artifact_registry_repository` ·
+  **`google_cloud_run_v2_service.app` with `template.service_account = google_service_account.runtime.email`** (the link),
+  secrets as env, bucket **mounted read-only at /mnt/doctor**, probes on `/health` · public `run.invoker` (Meta must
+  reach the webhook; security = HMAC in the app).
+- [x] Outputs: `service_url`, `webhook_url`, `doctor_files_bucket`.
+- [x] `lifecycle.ignore_changes` on the image: CI deploys images, Terraform owns the rest.
+- [x] **Described in comments** (role + dependencies): Cloud SQL PostgreSQL, Workload Identity Federation + deployer SA
+  for GitHub Actions, alerting on "delivery FAILED" / "ex2: MISMATCH" logs.
+- [x] HCL parsed OK (python-hcl2).
+- [x] On the Mac: `terraform -chdir=infra fmt` (no change) · `init -backend=false` · `validate` → **Success! The configuration is valid.**
+  (Terraform v1.17.3, hashicorp/google v8.12.0; `infra/.terraform.lock.hcl` committed to pin the provider)
+- [ ] Same checks in CI.
+- [ ] *(proposed)* `terraform apply -var project_id=… -var image=…`.
 
 ---
+
+## Phase 10 — CI/CD `.github/workflows/ci.yml` (GitHub Actions — real file, runs on the real repo)
+
+```
+lint ──▶ test ──┐
+                ├──▶ docker (build + smoke test) ──▶ deploy (main only, approval, Cloud Run)
+terraform ──────┘
+```
+- [x] **Triggers:** `pull_request` (all branches), `push` to `main`, manual `workflow_dispatch`; older runs of the same
+  branch are cancelled (`concurrency`).
+- [x] **lint:** `uv sync --frozen` → `ruff check` → `ruff format --check`
+- [x] **test** (needs lint): `uv run pytest` (live tests excluded)
+- [x] **terraform** (parallel): `fmt -check` → `init -backend=false` → `validate`
+- [x] **docker** (needs test + terraform): build without the model, run the container in console mode, `curl /health`
+- [x] **deploy** (needs docker): only on `main`, GitHub environment `production` (manual approval), only if the
+  `GCP_PROJECT_ID` variable exists; auth by **Workload Identity Federation** (`id-token: write`, no JSON key);
+  build with model → push to Artifact Registry → `gcloud run deploy` → smoke test the URL.
+- [x] **Stop conditions:** any failing step fails its job and every job that `needs` it; deploy never runs on PRs or forks.
+- [ ] First green run on GitHub (deploy shows as *skipped* until GCP variables are set — expected).
 
 ## Phase 11 — README
 
@@ -465,3 +472,4 @@ runtime identity + the link between them**; other resources can be comments.
 | 2026-12-21 | **Phase 4 validated live:** real Claude Haiku runs the spec scenario and asks on ambiguity (2/2 live tests). |
 | 2026-12-21 | **Phase 5 built:** local faster-whisper (fr) for voice notes, transcript echo, PyAV pin; 92 tests green. |
 | 2026-12-21 | **Phase 7 built:** Ex2 relay with 5 safety checks, delivery ledger, live doctor.yaml reload; 111 tests green. |
+| 2026-12-21 | **Phases 9–10 written:** Dockerfile, Terraform (Cloud Run + runtime SA + secrets + bucket + registry), GitHub Actions pipeline. |

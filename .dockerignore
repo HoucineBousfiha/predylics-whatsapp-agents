@@ -1,0 +1,16 @@
+.git
+.github
+.venv
+.env
+.env.*
+!.env.example
+**/__pycache__
+.pytest_cache
+.ruff_cache
+*.db
+config/doctor.yaml
+samples
+tests
+infra
+scripts
+PLAN.md
