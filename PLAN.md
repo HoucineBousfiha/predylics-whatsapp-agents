@@ -23,7 +23,7 @@
 | 8 | Containerize & deploy on Cloud Run | ✅ image builds & runs (Mac) · deploy = proposed (needs GCP project) |
 | 9 | Terraform `infra/main.tf` | ✅ valid (Terraform 1.17.3, google 8.12.0) |
 | 10 | CI/CD `.github/workflows/ci.yml` | ✅ written · ⏳ first green run on GitHub |
-| 11 | README (deliverables map, tested vs proposed) | ☐ |
+| 11 | README (deliverables map, tested vs proposed) | ✅ written (FR) · demo links to add |
 | 12 | Final review & submission email | ☐ |
 
 ---
@@ -431,17 +431,16 @@ terraform ──────┘
 
 ## Phase 11 — README
 
-- [ ] Short project overview + architecture diagram (Mermaid).
-- [ ] **Deliverables map** (table): Ex1 code, Ex2 code, demo videos, `infra/main.tf`, `ci.yml`, tests.
-- [ ] Setup: Meta app steps, `.env`, run locally, ngrok, test with your own number.
-- [ ] How to change config **without code** (catalogue, doctor number, prescriptions).
-- [ ] Design choices: LLM understands / code computes; idempotency; quote versioning; recipient safety.
-- [ ] **Tested commands ✅** vs **Proposed steps 📝** — two clearly separated sections.
-- [ ] Limits & next steps (e.g. multi-items, payment, human handover, real patient auth).
-
-✅ **Milestone:** someone who never saw the project can run it from the README alone.
-
----
+- [x] Written in **French** (language of the test and of the bots), 290 lines.
+- [x] **📍 Deliverables map** (table: every requested item → file/folder) — required by the test.
+- [x] Demo section (simulator transcript with real Claude answers) — [ ] add the WhatsApp video links.
+- [x] Architecture: Mermaid diagram + 5 design principles (AI understands / code computes, no AI validation,
+  idempotency, swappable provider, config without code).
+- [x] Ex1 table "test requirement → implementation"; Ex2 table of the 5 checks + `doctor.yaml` example.
+- [x] Quick start, simulator, real WhatsApp (ngrok + Meta webhook), environment variables.
+- [x] Tests table (file → what it covers); Terraform table (resource → role); CI/CD jobs, triggers, stop conditions.
+- [x] **✅ Tested commands vs 📝 proposed steps** — two separate tables, with the observed results — required by the test.
+- [x] Known limits (Meta lock 131031, SQLite, patient identity) + security section.
 
 ## Phase 12 — Final review & submission
 
@@ -473,3 +472,4 @@ terraform ──────┘
 | 2026-12-21 | **Phase 5 built:** local faster-whisper (fr) for voice notes, transcript echo, PyAV pin; 92 tests green. |
 | 2026-12-21 | **Phase 7 built:** Ex2 relay with 5 safety checks, delivery ledger, live doctor.yaml reload; 111 tests green. |
 | 2026-12-21 | **Phases 9–10 written:** Dockerfile, Terraform (Cloud Run + runtime SA + secrets + bucket + registry), GitHub Actions pipeline. |
+| 2026-12-21 | **Phase 11:** full French README (deliverables map, architecture, tested vs proposed). |
