@@ -22,7 +22,7 @@
 | 7 | Ex2 — Lab result in → prescription out | ✅ done — 111 tests green, simulator OK |
 | 8 | Containerize & deploy on Cloud Run | ✅ image builds & runs (Mac) · deploy = proposed (needs GCP project) |
 | 9 | Terraform `infra/main.tf` | ✅ valid (Terraform 1.17.3, google 8.12.0) |
-| 10 | CI/CD `.github/workflows/ci.yml` | ✅ written · ⏳ first green run on GitHub |
+| 10 | CI/CD `.github/workflows/ci.yml` | ✅ green on GitHub (run #1: 2 min 34 s) |
 | 11 | README (deliverables map, tested vs proposed) | ✅ written (FR) · demo links to add |
 | 12 | Final review & submission email | ☐ |
 
@@ -427,7 +427,8 @@ terraform ──────┘
   `GCP_PROJECT_ID` variable exists; auth by **Workload Identity Federation** (`id-token: write`, no JSON key);
   build with model → push to Artifact Registry → `gcloud run deploy` → smoke test the URL.
 - [x] **Stop conditions:** any failing step fails its job and every job that `needs` it; deploy never runs on PRs or forks.
-- [ ] First green run on GitHub (deploy shows as *skipped* until GCP variables are set — expected).
+- [x] **First run green on GitHub** (CI/CD #1, commit 33f2948, 2 min 34 s): lint ✅ terraform ✅ test ✅ docker ✅ · deploy skipped (no GCP vars — expected).
+- [x] Node.js 20 deprecation warnings fixed: `checkout@v6`, `setup-uv@v7`, `setup-terraform@v4`, `google-github-actions/*@v3` (all Node 24).
 
 ## Phase 11 — README
 
