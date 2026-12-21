@@ -17,9 +17,9 @@
 | 2 | WhatsApp foundation (echo bot) | ✅ done — pushed (`4fd47af`); real WhatsApp waits for Meta unlock |
 | 3 | Ex1 — Business core (no AI) | ✅ done — pushed (`7ea41d3`) |
 | 4 | Ex1 — AI agent (LLM + tools) | ✅ done — 86 tests green + live test with real Claude ✅ |
-| 5 | Ex1 — Voice notes | ✅ built — 92 tests green · ⏳ live voice test on your Mac |
-| 6 | Ex1 — End-to-end on real WhatsApp + demo | ☐ |
-| 7 | Ex2 — Lab result in → prescription out | ☐ |
+| 5 | Ex1 — Voice notes | ✅ done — pushed (`c7448b3`) · ⏳ optional: record a voice note for the live test |
+| 6 | Ex1 — End-to-end on real WhatsApp + demo | ⏸ waiting for Meta unlock (131031) |
+| 7 | Ex2 — Lab result in → prescription out | ✅ built — 111 tests green, simulator OK |
 | 8 | Containerize & deploy on Cloud Run | ☐ |
 | 9 | Terraform `infra/main.tf` | ☐ |
 | 10 | CI/CD `.github/workflows/ci.yml` | ☐ |
@@ -323,43 +323,49 @@ uv run python scripts/simulate.py --doctor  → /pdf samples/bilan-P01.pdf   # �
 
 ## Phase 7 — Ex2 Lab result in → prescription out
 
-### Configuration (no code change needed)
-`config/doctor.yaml` (git-ignored; template `config/doctor.example.yaml` — already created in Phase 1):
+### Configuration without code — `config/doctor.yaml` (git-ignored; template `config/doctor.example.yaml`)
 ```yaml
 doctor:
   name: Cabinet medical (demo)
-  phone_number_id: "<Meta phone number ID of the doctor's WhatsApp>"
+  phone_number_id: "<Meta phone number ID of the doctor's WhatsApp>"   # the doctor's number
 patients:
   - patient_id: P01
-    whatsapp: "+212 6XX XXX XXX"        # normalised to digits at startup
+    whatsapp: "+212 6XX XXX XXX"        # normalised to digits
     prescription: data/ordonnances/ordonnance-P01.pdf
     authorized: true                    # doctor's approval
-  - patient_id: P02
-    whatsapp: "+212 6YY YYY YYY"
-    prescription: data/ordonnances/ordonnance-P02.pdf
-    authorized: true
 ```
-Doctor changes number / PDFs by editing this file or swapping files in `data/ordonnances/`
-(on GCP: a Cloud Storage bucket — described in Terraform).
+- [x] **Live reload** (`registry.py`): the file is re-read when it changes — number, patients, PDFs and authorisations
+  apply on the next message, **no restart**. An invalid edit is **rejected** and the last valid config stays in use.
 
-### Flow
-1. [ ] Receive `type == "document"` with `mime_type == application/pdf` (else polite reply).
-2. [ ] **Identify sender:** `from` (wa_id) → patient in `doctor.yaml`. Unknown → no prescription, neutral reply.
-3. [ ] Download PDF, extract text (`pypdf`), find `Identifiant patient fictif / P0X`.
-4. [ ] **Cross-check:** ID in the PDF must equal the sender's patient ID. Mismatch → send nothing, log it.
-5. [ ] Check prescription exists **and** `authorized: true`.
-6. [ ] **No double send:** ledger with UNIQUE `(patient_id, prescription_sha256)` +
-   dedupe on `message.id`. Already sent → "Votre ordonnance vous a déjà été transmise."
-7. [ ] Upload PDF (Media API) → send as `document` **to the same `from`** with filename + caption.
-8. [ ] Log every decision (received, matched, sent / refused + reason).
+### Flow (`app/ex2_medical/handler.py`) — every check must pass before anything is sent
+1. [x] **Identify the sender:** `from` → patient in `doctor.yaml`. Unknown → neutral reply, nothing sent.
+2. [x] Text / voice → "send your lab result as a PDF". Non-PDF → refused.
+3. [x] Download the PDF, read it (`pypdf`), extract `Identifiant patient … / P0X`. Unreadable → ask to resend.
+4. [x] **Cross-check:** the ID in the PDF must be the sender's own ID. Mismatch or no ID → **nothing sent**, warning logged.
+5. [x] `authorized: true` required → otherwise "pas encore validée par le médecin".
+6. [x] **Delivery ledger** (`prescription_deliveries`, unique **patient + SHA-256 of the prescription**):
+   claim → send → mark sent. Already sent → "déjà envoyée le …". **New prescription file = new version → sent again.**
+   Send failure → claim released → next lab result retries.
+7. [x] Send the PDF as a **document in the same conversation**, to the patient's registered number, with a caption.
+- [x] **Router** reads the doctor's number live: PIOLET number → Ex1, doctor's number → Ex2.
 
-### Tests
-- [ ] P01 sends bilan-P01 → gets ordonnance-P01
-- [ ] P01 sends bilan-P02 → **nothing sent** (ID mismatch)
-- [ ] Unknown number → nothing sent
-- [ ] Same webhook twice / same bilan twice → one send
-- [ ] Prescription not authorized → nothing sent
-- [ ] Non-PDF document → polite refusal
+### Tests (19 new, 111 total) — `tests/test_ex2.py`
+- [x] P01 → ordonnance-P01 · P02 → ordonnance-P02 · ledger row `sent` with the triggering message id
+- [x] same result twice → **one** prescription · same webhook twice → one · **6 simultaneous results → one** (5/5 runs)
+- [x] P01 sends P02's result → nothing (and P02 never contacted) · unknown number → nothing · PDF without patient ID → nothing
+- [x] text → asks for PDF · non-PDF · corrupted PDF · Ex1 number not handled by Ex2
+- [x] send failure → released → retried OK
+- [x] doctor.yaml: authorise **without restart** · new prescription version re-sent · **doctor number changed live** · invalid edit ignored
+
+### Simulator run (console provider)
+```
+P01 > Bonjour docteur            bot > …envoyez ici votre résultat d'analyse au format PDF.
+P01 > /pdf samples/bilan-P01.pdf bot > [PDF ordonnance-P01.pdf] Bonjour…, voici l'ordonnance préparée pour vous
+P01 > /pdf samples/bilan-P01.pdf bot > Votre ordonnance vous a déjà été envoyée le 21/12/2026 à 18:04 (UTC)…
+P01 > /pdf samples/bilan-P02.pdf bot > Ce document ne correspond pas à votre dossier patient. Aucune ordonnance…
+??? > /pdf samples/bilan-P01.pdf bot > Bonjour, ce numéro n'est pas enregistré auprès du cabinet…
+```
+- [ ] Real WhatsApp: put your own number as P01 in `config/doctor.yaml` + a doctor number (2nd Meta test number) — after Meta unlock.
 
 ✅ **Milestone:** real WhatsApp test with `bilan-P01.pdf` → `ordonnance-P01.pdf` received once. Short demo video.
 
@@ -458,3 +464,4 @@ runtime identity + the link between them**; other resources can be comments.
 | 2026-12-21 | **Phase 4 built:** Claude agent with tools, guardrails (code-only validation), memory, fallbacks; 86 tests green. |
 | 2026-12-21 | **Phase 4 validated live:** real Claude Haiku runs the spec scenario and asks on ambiguity (2/2 live tests). |
 | 2026-12-21 | **Phase 5 built:** local faster-whisper (fr) for voice notes, transcript echo, PyAV pin; 92 tests green. |
+| 2026-12-21 | **Phase 7 built:** Ex2 relay with 5 safety checks, delivery ledger, live doctor.yaml reload; 111 tests green. |

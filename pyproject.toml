@@ -15,6 +15,7 @@ dependencies = [
     "anthropic>=2.23.0",
     "faster-whisper>=1.2.1",
     "av<19",  # faster-whisper 1.2 uses av.open(metadata_errors=...), removed in PyAV 19
+    "pypdf>=7.4.2",
 ]
 
 [dependency-groups]

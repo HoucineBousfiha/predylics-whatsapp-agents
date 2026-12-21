@@ -2,6 +2,7 @@ import copy
 
 from app.ex1_orders.agent import OrderAgent
 from app.ex1_orders.handler import AI_DISABLED
+from app.ex2_medical.messages import SEND_PDF
 from tests.conftest import DOCTOR_NUMBER, VERIFY_TOKEN, load_fixture, post_webhook, text_payload
 from tests.fake_llm import FakeLLM, text, tool
 
@@ -93,7 +94,7 @@ def test_message_to_doctor_number_goes_to_ex2(client):
     payload = load_fixture("meta_text_message.json")
     payload["entry"][0]["changes"][0]["value"]["metadata"]["phone_number_id"] = DOCTOR_NUMBER
     post_webhook(client, payload)
-    assert outbox(client)[0]["body"].startswith("Cabinet medical")
+    assert outbox(client)[0]["body"] == SEND_PDF  # a registered patient wrote text, not a PDF
 
 
 def test_unknown_business_number_is_ignored(client):

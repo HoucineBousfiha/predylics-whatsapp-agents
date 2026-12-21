@@ -16,6 +16,9 @@ from app.ex1_orders.conversation import ConversationStore
 from app.ex1_orders.handler import Ex1Assistant
 from app.ex1_orders.orders import OrderService
 from app.ex1_orders.transcribe import WhisperTranscriber
+from app.ex2_medical.handler import PrescriptionRelay
+from app.ex2_medical.ledger import DeliveryLedger
+from app.ex2_medical.registry import DoctorRegistry
 from app.router import build_router
 from app.whatsapp import build_provider
 from app.whatsapp.webhook import router as webhook_router
@@ -27,7 +30,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     logging.basicConfig(
         level=settings.log_level, format="%(asctime)s %(levelname)s %(name)s: %(message)s"
     )
-    catalog, doctor = validate_startup(settings)
+    catalog, _doctor = validate_startup(settings)
     db = Database(settings.database_url)
     db.create_all()
     orders = OrderService(db, catalog)
@@ -51,7 +54,11 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     app.state.orders = orders
     app.state.provider = provider
     app.state.ex1 = ex1
-    app.state.router = build_router(settings, doctor, ex1.handle_message)
+    doctor = DoctorRegistry(settings)
+    ex2 = PrescriptionRelay(doctor, DeliveryLedger(db))
+    app.state.doctor = doctor
+    app.state.ex2 = ex2
+    app.state.router = build_router(settings, doctor, ex1.handle_message, ex2.handle_message)
     logger.info(
         "WhatsApp provider: %s, LLM: %s, voice: %s",
         provider.name,

@@ -103,7 +103,7 @@ def main() -> None:
     print(f"Simulator: you are {args.sender} writing to {target}. /quit to exit.\n")
 
     with httpx.Client(base_url=args.url, timeout=30) as client:
-        client.get("/dev/outbox").raise_for_status()  # clears old replies; fails if not console
+        check_server(client, args.url)
         while True:
             try:
                 text = input("you > ").strip()
@@ -120,6 +120,25 @@ def main() -> None:
                 headers["X-Hub-Signature-256"] = f"sha256={digest}"
             client.post("/webhook", content=body, headers=headers).raise_for_status()
             wait_for_replies(client, args.sender, args.wait)
+
+
+def check_server(client: httpx.Client, url: str) -> None:
+    """Fail with a clear message instead of a traceback."""
+    try:
+        response = client.get("/dev/outbox", timeout=10)  # also clears old replies
+    except httpx.ConnectError:
+        sys.exit(
+            f"No server at {url}. Start it first:\n"
+            "  WHATSAPP_PROVIDER=console uv run uvicorn app.main:app --reload"
+        )
+    except httpx.TimeoutException:
+        sys.exit(
+            f"The server at {url} accepted the connection but did not answer in 10 s.\n"
+            "It may still be starting (first start downloads the voice model): check its logs."
+        )
+    if response.status_code == 404:
+        sys.exit("The server is not in console mode. Restart it with WHATSAPP_PROVIDER=console.")
+    response.raise_for_status()
 
 
 def wait_for_replies(client: httpx.Client, sender: str, max_wait: float) -> None:

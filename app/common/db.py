@@ -34,6 +34,7 @@ class Database:
     def create_all(self) -> None:
         import app.common.dedupe  # noqa: F401  (registers the tables)
         import app.ex1_orders.models  # noqa: F401
+        import app.ex2_medical.models  # noqa: F401
 
         Base.metadata.create_all(self.engine)
 

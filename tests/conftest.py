@@ -71,3 +71,33 @@ def text_payload(
     value["metadata"]["phone_number_id"] = business_id
     value["messages"][0].update({"id": message_id, "from": sender, "text": {"body": body}})
     return payload
+
+
+def document_payload(
+    media: str,
+    message_id: str,
+    sender: str = "212600000001",
+    business_id: str = DOCTOR_NUMBER,
+    mime: str = "application/pdf",
+    filename: str | None = None,
+) -> dict:
+    """A document message; `media` is a project path served by the console provider."""
+    payload = load_fixture("meta_text_message.json")
+    value = payload["entry"][0]["changes"][0]["value"]
+    value["metadata"]["phone_number_id"] = business_id
+    message = value["messages"][0]
+    message.pop("text")
+    message.update(
+        {
+            "id": message_id,
+            "from": sender,
+            "type": "document",
+            "document": {
+                "id": f"local:{media}",
+                "mime_type": mime,
+                "filename": filename or media.rsplit("/", 1)[-1],
+            },
+        }
+    )
+    value["contacts"][0]["wa_id"] = sender
+    return payload
