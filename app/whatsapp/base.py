@@ -1,11 +1,15 @@
-"""The interface every WhatsApp provider implements (Meta Cloud API, console, Twilio...)."""
+"""The interface every WhatsApp provider implements (Meta Cloud API, Twilio, console)."""
 
 from __future__ import annotations
 
+import json
 from abc import ABC, abstractmethod
 from collections.abc import Mapping
 from pathlib import Path
 from typing import Any
+
+from fastapi import Response
+from fastapi.responses import JSONResponse
 
 from app.whatsapp.models import DeliveryStatus, IncomingMessage
 
@@ -17,15 +21,23 @@ class WhatsAppError(RuntimeError):
 class WhatsAppProvider(ABC):
     name: str
 
+    def decode_body(self, raw_body: bytes) -> dict[str, Any]:
+        """Webhook body -> dict (JSON by default; Twilio sends a form)."""
+        return json.loads(raw_body)
+
     @abstractmethod
-    def verify_signature(self, raw_body: bytes, headers: Mapping[str, str]) -> bool:
-        """True if the webhook really comes from the provider."""
+    def verify_signature(self, raw_body: bytes, headers: Mapping[str, str], url: str) -> bool:
+        """True if the webhook really comes from the provider. `url` is the public URL called."""
 
     @abstractmethod
     def parse_webhook(
         self, payload: dict[str, Any]
     ) -> tuple[list[IncomingMessage], list[DeliveryStatus]]:
-        """Turn a raw webhook payload into provider-agnostic events."""
+        """Turn a webhook payload into provider-agnostic events."""
+
+    def acknowledge(self, accepted: int) -> Response:
+        """What the webhook answers (Meta: any 200; Twilio: TwiML)."""
+        return JSONResponse({"status": "ok", "accepted": accepted})
 
     @abstractmethod
     async def send_text(self, business_id: str, to: str, body: str) -> str:

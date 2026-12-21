@@ -108,7 +108,7 @@ class MetaCloudProvider(WhatsAppProvider):
         self._client = client or httpx.AsyncClient(timeout=30)
         self._auth = {"Authorization": f"Bearer {token}"}
 
-    def verify_signature(self, raw_body: bytes, headers: Mapping[str, str]) -> bool:
+    def verify_signature(self, raw_body: bytes, headers: Mapping[str, str], url: str) -> bool:
         return verify_meta_signature(raw_body, headers.get("x-hub-signature-256"), self._app_secret)
 
     def parse_webhook(self, payload):

@@ -29,6 +29,9 @@ def test_settings(monkeypatch: pytest.MonkeyPatch, tmp_path: Path):
         "EX1_PHONE_NUMBER_ID": EX1_NUMBER,
         "ANTHROPIC_API_KEY": "",  # unit tests never call the real API (see test_ex1_live.py)
         "WHISPER_MODEL": "",  # no model download in unit tests
+        "TWILIO_ACCOUNT_SID": "",
+        "TWILIO_AUTH_TOKEN": "",
+        "PUBLIC_BASE_URL": "",
     }
     for key, value in env.items():
         monkeypatch.setenv(key, value)

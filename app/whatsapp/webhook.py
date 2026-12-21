@@ -3,16 +3,16 @@
 from __future__ import annotations
 
 import hmac
-import json
 import logging
 
-from fastapi import APIRouter, BackgroundTasks, HTTPException, Query, Request
+from fastapi import APIRouter, BackgroundTasks, HTTPException, Query, Request, Response
 from fastapi.concurrency import run_in_threadpool
-from fastapi.responses import PlainTextResponse
+from fastapi.responses import FileResponse, PlainTextResponse
 
 from app.common.dedupe import claim_message
 from app.config import secret_value
 from app.whatsapp.console import ConsoleProvider
+from app.whatsapp.media_links import InvalidMediaLink
 from app.whatsapp.models import IncomingMessage
 
 router = APIRouter()
@@ -33,17 +33,26 @@ def verify_webhook(
     raise HTTPException(status_code=403, detail="verification failed")
 
 
+def public_url(request: Request) -> str:
+    """The URL the provider called: PUBLIC_BASE_URL + path behind ngrok/Cloud Run."""
+    base = request.app.state.settings.public_base_url
+    if not base:
+        return str(request.url)
+    query = f"?{request.url.query}" if request.url.query else ""
+    return f"{base.rstrip('/')}{request.url.path}{query}"
+
+
 @router.post("/webhook")
-async def receive_webhook(request: Request, background: BackgroundTasks) -> dict:
+async def receive_webhook(request: Request, background: BackgroundTasks) -> Response:
     state = request.app.state
     raw = await request.body()
-    if not state.provider.verify_signature(raw, request.headers):
+    if not state.provider.verify_signature(raw, request.headers, public_url(request)):
         logger.warning("webhook rejected: invalid signature")
         raise HTTPException(status_code=401, detail="invalid signature")
     try:
-        payload = json.loads(raw)
+        payload = state.provider.decode_body(raw)
     except ValueError as exc:
-        raise HTTPException(status_code=400, detail="invalid JSON") from exc
+        raise HTTPException(status_code=400, detail="invalid body") from exc
 
     messages, statuses = state.provider.parse_webhook(payload)
     for status in statuses:
@@ -64,8 +73,8 @@ async def receive_webhook(request: Request, background: BackgroundTasks) -> dict
             accepted += 1
         else:
             logger.info("duplicate message %s ignored", message.message_id)
-    # Answer fast: Meta retries when the webhook is slow. Work happens after the response.
-    return {"status": "ok", "accepted": accepted}
+    # Answer fast: providers retry when the webhook is slow. Work happens after the response.
+    return state.provider.acknowledge(accepted)
 
 
 async def process_message(app, message: IncomingMessage) -> None:
@@ -82,6 +91,20 @@ async def process_message(app, message: IncomingMessage) -> None:
         await state.router.dispatch(message, state.provider)
     except Exception:
         logger.exception("failed to process message %s", message.message_id)
+
+
+@router.get("/media/{token}")
+def signed_media(request: Request, token: str) -> FileResponse:
+    """Files we send by URL (Twilio fetches them). Signed + expiring: see media_links.py."""
+    signer = getattr(request.app.state.provider, "media_links", None)
+    if signer is None:
+        raise HTTPException(status_code=404)
+    try:
+        path = signer.verify(token)
+    except InvalidMediaLink as exc:
+        logger.warning("media link refused: %s", exc)
+        raise HTTPException(status_code=404) from exc
+    return FileResponse(path, filename=path.name)
 
 
 @router.get("/dev/outbox")

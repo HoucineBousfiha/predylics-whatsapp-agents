@@ -50,6 +50,9 @@ class Settings(BaseSettings):
     ex1_phone_number_id: str | None = None
     twilio_account_sid: str | None = None
     twilio_auth_token: SecretStr | None = None
+    # Public HTTPS address of this server (ngrok or Cloud Run). Twilio signs webhooks with it
+    # and downloads the PDFs we send from it.
+    public_base_url: str | None = None
 
     # AI
     anthropic_api_key: SecretStr | None = None
@@ -71,7 +74,7 @@ class Settings(BaseSettings):
         if self.whatsapp_provider == "meta":
             required += ["whatsapp_token", "whatsapp_app_secret", "whatsapp_verify_token"]
         elif self.whatsapp_provider == "twilio":
-            required += ["twilio_account_sid", "twilio_auth_token"]
+            required += ["twilio_account_sid", "twilio_auth_token", "public_base_url"]
         return [name.upper() for name in required if not _is_set(getattr(self, name))]
 
 

@@ -3,7 +3,9 @@
 from app.config import BASE_DIR, ConfigError, Settings, secret_value
 from app.whatsapp.base import WhatsAppError, WhatsAppProvider
 from app.whatsapp.console import ConsoleProvider
+from app.whatsapp.media_links import MediaLinkSigner
 from app.whatsapp.meta import MetaCloudProvider
+from app.whatsapp.twilio import TwilioProvider
 
 __all__ = ["WhatsAppError", "WhatsAppProvider", "build_provider"]
 
@@ -19,4 +21,16 @@ def build_provider(settings: Settings) -> WhatsAppProvider:
         return ConsoleProvider(
             media_root=BASE_DIR, app_secret=secret_value(settings.whatsapp_app_secret) or None
         )
-    raise ConfigError(f"WhatsApp provider {settings.whatsapp_provider!r} is not implemented yet")
+    if settings.whatsapp_provider == "twilio":
+        token = secret_value(settings.twilio_auth_token)
+        if not (settings.twilio_account_sid and token and settings.public_base_url):
+            raise ConfigError(
+                "Twilio needs TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN and PUBLIC_BASE_URL"
+            )
+        return TwilioProvider(
+            account_sid=settings.twilio_account_sid,
+            auth_token=token,
+            public_base_url=settings.public_base_url,
+            media_links=MediaLinkSigner(token),
+        )
+    raise ConfigError(f"unknown WhatsApp provider {settings.whatsapp_provider!r}")

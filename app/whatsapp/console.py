@@ -27,7 +27,7 @@ class ConsoleProvider(WhatsAppProvider):
         self._app_secret = app_secret
         self.outbox: list[OutgoingMessage] = []
 
-    def verify_signature(self, raw_body: bytes, headers: Mapping[str, str]) -> bool:
+    def verify_signature(self, raw_body: bytes, headers: Mapping[str, str], url: str) -> bool:
         if not self._app_secret:  # no secret configured locally: accept unsigned simulator calls
             return True
         return verify_meta_signature(raw_body, headers.get("x-hub-signature-256"), self._app_secret)

@@ -18,7 +18,7 @@
 | 3 | Ex1 — Business core (no AI) | ✅ done — pushed (`7ea41d3`) |
 | 4 | Ex1 — AI agent (LLM + tools) | ✅ done — 86 tests green + live test with real Claude ✅ |
 | 5 | Ex1 — Voice notes | ✅ done — pushed (`c7448b3`) · ⏳ optional: record a voice note for the live test |
-| 6 | Ex1 — End-to-end on real WhatsApp + demo | ⏸ waiting for Meta unlock (131031) |
+| 6 | Ex1 — End-to-end on real WhatsApp + demo | ⏸ **Meta = main provider, waiting for unlock** (retest 2026-12-22) · Twilio ready as backup |
 | 7 | Ex2 — Lab result in → prescription out | ✅ done — 111 tests green, simulator OK |
 | 8 | Containerize & deploy on Cloud Run | ✅ image builds & runs (Mac) · deploy = proposed (needs GCP project) |
 | 9 | Terraform `infra/main.tf` | ✅ valid (Terraform 1.17.3, google 8.12.0) |
@@ -321,6 +321,26 @@ uv run python scripts/simulate.py --doctor  → /pdf samples/bilan-P01.pdf   # �
 
 ---
 
+### Phase 6b — Twilio provider (backup, built 2026-12-21 — **not used for now**)
+**Decision 19:08: keep Meta as the main provider and wait for the unlock (retest tomorrow).**
+Twilio stays in the code, disabled by default (`WHATSAPP_PROVIDER=meta`), as a ready fallback.
+
+The test says *"Stack technique : Libre"* and asks for a **real WhatsApp demo with a configurable number** — Meta is not
+required. Twilio is an official WhatsApp partner (unofficial libraries like whatsapp-web.js were rejected: against
+WhatsApp's terms, risk of ban).
+- [x] `app/whatsapp/twilio.py` — `TwilioProvider` behind the same interface (business code unchanged):
+  form webhooks · **X-Twilio-Signature HMAC-SHA1** (matches Twilio's official SDK on its reference vector) ·
+  `whatsapp:+…` ↔ digits · send text · **send PDF by URL** · download media with account credentials · TwiML ack.
+- [x] `app/whatsapp/media_links.py` + `GET /media/<token>` — **signed (HMAC-SHA256), 15-min links** so Twilio can fetch
+  prescriptions; nobody else can guess, list or reuse them.
+- [x] Interface: `decode_body` (JSON / form), `verify_signature(..., url)`, `acknowledge()`; `PUBLIC_BASE_URL` setting
+  (signature URL behind ngrok/Cloud Run + PDF links), required for Twilio.
+- [x] **13 new tests (124 total):** signature vector, parsing text/voice/PDF/image, request shapes, signed links
+  (expiry, forgery, tampering), Ex1 spec scenario + Twilio retry dedupe through the webhook, Ex2 PDF → prescription
+  served by signed link, bad signature / wrong URL → 401.
+- Only if Meta stays locked: Twilio account + sandbox `join <code>` → `.env` (`WHATSAPP_PROVIDER=twilio`, SID, token,
+  `EX1_PHONE_NUMBER_ID=14155238886`, `PUBLIC_BASE_URL=<ngrok URL>`) → webhook → videos.
+
 ## Phase 7 — Ex2 Lab result in → prescription out
 
 ### Configuration without code — `config/doctor.yaml` (git-ignored; template `config/doctor.example.yaml`)
@@ -474,3 +494,4 @@ terraform ──────┘
 | 2026-12-21 | **Phase 7 built:** Ex2 relay with 5 safety checks, delivery ledger, live doctor.yaml reload; 111 tests green. |
 | 2026-12-21 | **Phases 9–10 written:** Dockerfile, Terraform (Cloud Run + runtime SA + secrets + bucket + registry), GitHub Actions pipeline. |
 | 2026-12-21 | **Phase 11:** full French README (deliverables map, architecture, tested vs proposed). |
+| 2026-12-21 | **Twilio provider** built as a backup (HMAC-SHA1 webhooks, signed PDF links; 124 tests green). Decision: keep **Meta** as main provider, retest tomorrow. |
