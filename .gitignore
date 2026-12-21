@@ -23,8 +23,9 @@ __pycache__/
 # OS
 .DS_Store
 
-# Personal voice recordings for the live test (never committed)
+# Voice recordings for the live test: only the demo note is committed
 samples/voice/*
 !samples/voice/README.md
+!samples/voice/commande.m4a
 *.db.*
 .demo_frames_tmp/
