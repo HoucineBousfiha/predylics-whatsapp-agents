@@ -487,11 +487,11 @@ terraform ──────┘
 
 ## Phase 12 — Final review & submission
 
-- [ ] No secrets in the repo (`git log -p | grep -i token` check), `.env.example` only.
+- [x] No secrets in the repo: all 6 `.env` secrets + key patterns searched in the 17 commits → none; `.env`, `doctor.yaml`, DB not tracked.
 - [ ] **Rotate secrets after the test:** Meta App Secret (Reset), Anthropic key (revoke `test.`), Meta tokens, **Infobip API keys `predylics-demo` + the 2nd key** (pasted in chat), Infobip webhook token.
-- [ ] Fresh clone → install → tests pass.
-- [ ] Re-test both WhatsApp demos one last time.
-- [ ] Repo public (or reviewer invited).
+- [x] Fresh clone from GitHub → `uv sync --frozen` → ruff OK → **153 tests pass**.
+- [x] Both WhatsApp demos recorded (hybrid mode) and checked frame by frame.
+- [x] Repo public; demo videos public on Google Drive (checked signed out).
 - [ ] Reply **to the original email** (contact@predylics.com) with: GitHub link, demo videos,
   how to test, and availability for the CTO interview.
 
