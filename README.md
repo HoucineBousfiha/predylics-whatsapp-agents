@@ -87,6 +87,8 @@ flowchart LR
    qui exécutent le code métier. Les devis et confirmations envoyés sont des **gabarits** du code, au mot près.
 2. **Aucune validation par l'IA.** « Je valide le devis N » et « Annuler » sont reconnus par le **code**
    ([`intents.py`](app/ex1_orders/intents.py)), sans appel au LLM. Il n'existe **pas** d'outil de confirmation.
+   Les remerciements purs (« Merci, bonne journée ! ») reçoivent aussi une réponse fixe du code : en démo réelle,
+   le modèle avait rechiffré une commande déjà confirmée sur un simple « merci » — corrigé et couvert par un test.
 3. **Idempotence partout.** Webhook rejoué → traité une fois (`message.id` en clé primaire).
    Double validation → stock réservé une fois. Même ordonnance → envoyée une fois.
 4. **Fournisseur WhatsApp interchangeable.** Une interface (`WhatsAppProvider`), quatre implémentations :
@@ -193,6 +195,18 @@ notification envoie une authentification HTTP Basic — les deux sont comparés 
 `INFOBIP_WEBHOOK_SECRET`. La clé API n'est envoyée qu'à l'hôte `INFOBIP_BASE_URL` (même pour télécharger un média).
 Les ordonnances sont servies par les mêmes liens signés et temporaires que pour Twilio (ci-dessous).
 
+**Mode démo `hybrid` (utilisé pour les vidéos).** Le numéro de test partagé de l'essai gratuit Infobip
+**envoie** bien vers WhatsApp mais ne transmet **jamais** les messages entrants au compte (journal « inbound » vide,
+abonnement et mot-clé pourtant corrects — vérifié par API avec [`scripts/infobip_check.py`](scripts/infobip_check.py)).
+Le mode `WHATSAPP_PROVIDER=hybrid` contourne ce blocage sans tricher sur le reste : les messages du client sont
+envoyés depuis le simulateur (même format signé que Meta, texte / note vocale / PDF), et **chaque réponse du bot
+part réellement sur WhatsApp** via Infobip (texte et PDF d'ordonnance par lien signé). Tout le code métier, l'IA,
+la transcription et l'envoi réel sont donc ceux de la production ; seule l'arrivée du message est simulée.
+Ce mode est refusé en `prod`.
+```bash
+uv run python scripts/simulate.py --sender 2126XXXXXXXX          # Ex1 : réponses reçues sur votre WhatsApp
+```
+
 > L'essai Infobip n'a qu'un numéro de test : pour la démo de l'exercice 2, on le donne au médecin
 > (`phone_number_id` dans `doctor.yaml`) — ce qui illustre au passage le « numéro configurable ».
 
@@ -214,7 +228,7 @@ de référence de Twilio). Les PDF envoyés sont servis par un **lien signé HMA
 ### Variables d'environnement
 | Variable | Rôle |
 |---|---|
-| `WHATSAPP_PROVIDER` | `meta` · `infobip` · `twilio` · `console` (simulateur, refusé en `prod`) |
+| `WHATSAPP_PROVIDER` | `meta` · `infobip` · `twilio` · `hybrid` (simulateur → vrai WhatsApp) · `console` (simulateur, refusé en `prod`) |
 | `INFOBIP_API_KEY`, `INFOBIP_BASE_URL`, `INFOBIP_WEBHOOK_SECRET` | Infobip : clé API, URL de base du compte, secret du webhook |
 | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN` | Twilio : identifiants |
 | `PUBLIC_BASE_URL` | Adresse publique du serveur (ngrok / Cloud Run) : liens PDF signés, signature Twilio |
@@ -230,7 +244,7 @@ de référence de Twilio). Les PDF envoyés sont servis par un **lien signé HMA
 ## 🧪 Tests
 
 ```bash
-uv run pytest              # 134 tests, sans réseau, sans coût (Claude simulé par un faux client scripté)
+uv run pytest              # 148 tests, sans réseau, sans coût (Claude simulé par un faux client scripté)
 uv run pytest -m live -s   # 3 tests réels : Claude (scénario + ambiguïté) et Whisper (votre enregistrement)
 ```
 
@@ -243,6 +257,7 @@ uv run pytest -m live -s   # 3 tests réels : Claude (scénario + ambiguïté) e
 | `test_webhook.py` | Handshake, signature HMAC, dédoublonnage, routage, scénarios complets via webhook |
 | `test_meta_provider.py` · `test_console_provider.py` | Format des requêtes Meta (texte, upload + document, média), sécurité des chemins |
 | `test_infobip.py` | Secret du webhook (jeton / Basic), format des messages Infobip (texte, vocal, document, accusés), appels API, scénarios Ex1 et Ex2 via webhook Infobip |
+| `test_hybrid.py` | Mode démo : entrée simulée signée, réponses envoyées pour de vrai via Infobip (texte, ordonnance), refusé en prod |
 | `test_twilio.py` | Signature (vecteur officiel Twilio), formulaires, appels API, liens signés, scénarios Ex1 et Ex2 via webhook Twilio |
 | `test_transcribe.py` | Décodage d'un vrai OGG/Opus (format WhatsApp), limites, chargement unique du modèle |
 | `test_config.py` · `test_health.py` | Validation de la configuration, démarrage |

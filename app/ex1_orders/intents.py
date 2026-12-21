@@ -1,4 +1,4 @@
-"""Deterministic detection of the two actions that change state: validating and cancelling.
+"""Deterministic detection of validating, cancelling, and pure courtesy messages.
 
 The LLM proposes, but stock is only reserved when the customer's own words match an explicit
 "je valide le devis N". This is a guardrail against the model confirming on its own.
@@ -35,3 +35,65 @@ def parse_validation(text: str) -> int | None:
 def is_cancel(text: str) -> bool:
     """True for "Annuler", "annule", "j'annule la commande"... at the start of the message."""
     return bool(_CANCEL.search(_fold(text)))
+
+
+_COURTESY_WORDS = {
+    "merci",
+    "beaucoup",
+    "mille",
+    "fois",
+    "bonne",
+    "bon",
+    "journee",
+    "soiree",
+    "fin",
+    "de",
+    "au",
+    "revoir",
+    "a",
+    "bientot",
+    "ok",
+    "okay",
+    "d",
+    "accord",
+    "daccord",
+    "parfait",
+    "super",
+    "top",
+    "genial",
+    "cordialement",
+    "bye",
+    "salut",
+    "thanks",
+    "thank",
+    "you",
+    "c",
+    "est",
+    "note",
+    "vous",
+    "aussi",
+    "egalement",
+    "tres",
+    "bien",
+    "nickel",
+    "excellent",
+}
+_COURTESY_CORE = {
+    "merci",
+    "revoir",
+    "bientot",
+    "journee",
+    "soiree",
+    "thanks",
+    "bye",
+    "cordialement",
+}
+
+
+def is_courtesy(text: str) -> bool:
+    """True for pure thanks / goodbye ("Merci beaucoup, bonne journée !") with no request.
+
+    Answered by a fixed message: the model never gets a chance to re-quote a past order.
+    """
+    words = re.findall(r"[a-z]+", _fold(text))
+    return bool(words) and set(words) <= _COURTESY_WORDS and bool(set(words) & _COURTESY_CORE)

@@ -100,3 +100,6 @@ def render_error(error: OrderError) -> str:
         case InvalidQuantity():
             return "Pouvez-vous préciser la quantité (en pièces ou en m²) ?"
     return "Désolé, je n'ai pas pu traiter cette demande."
+
+
+COURTESY = "Merci à vous, bonne journée ! N'hésitez pas à nous écrire pour une prochaine commande."

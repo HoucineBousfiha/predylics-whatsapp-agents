@@ -16,6 +16,7 @@ from app.ex1_orders.handler import (
     VOICE_UNAVAILABLE,
     Ex1Assistant,
 )
+from app.ex1_orders.messages import COURTESY
 from app.ex1_orders.orders import OrderService
 from app.whatsapp.models import IncomingMessage, MessageType
 from tests.fake_llm import FakeLLM, text, tool
@@ -67,6 +68,22 @@ def test_spec_scenario_end_to_end(setup):
     assert orders.stock_of("HYD") == 7
 
 
+def test_thanks_after_confirmation_never_creates_a_new_quote(setup):
+    """Real bug seen in the demo: "Merci" after the confirmation made the model quote again."""
+    bot, llm, orders = assistant(
+        setup,
+        tool("create_quote", lines=[{"ref": "HYD", "pieces": 5}]),
+        text(""),
+        tool("create_quote", lines=[{"ref": "HYD", "pieces": 5}]),  # must never be used
+    )
+    say(bot, "5 plaques hydrofuges grand format")
+    assert say(bot, "Parfait, je valide le devis 1 !").startswith("Votre commande est confirmée !")
+    calls = len(llm.calls)
+    assert say(bot, "Merci beaucoup, bonne journée !") == COURTESY
+    assert len(llm.calls) == calls  # answered by the code, not the model
+    assert orders.active_quote(CLIENT) is None
+
+
 def test_ambiguous_request_gets_a_question_and_no_quote(setup):
     question = "Grand format (HYD, 3 m²) ou compacte (MINI, 1,5 m²) ?"
     bot, _, orders = assistant(setup, text(question))
@@ -82,7 +99,7 @@ def test_history_and_active_quote_are_given_to_the_model(setup):
         text("D'accord."),
     )
     say(bot, "2 plaques standard")
-    say(bot, "merci")
+    say(bot, "La livraison est possible demain ?")
     last = llm.calls[-1]
     assert [m["role"] for m in last["messages"]] == ["user", "assistant", "user"]
     assert last["messages"][1]["content"].startswith("Devis 1.")

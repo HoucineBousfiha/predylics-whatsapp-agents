@@ -1,6 +1,7 @@
 """Local WhatsApp simulator: chat with the bot from your terminal.
 
-1. In .env set WHATSAPP_PROVIDER=console, then start the server:
+1. In .env set WHATSAPP_PROVIDER=console (replies shown here only) or hybrid (replies ALSO
+   delivered for real on WhatsApp via Infobip: use --sender <your WhatsApp number>), then:
        uv run uvicorn app.main:app --reload
 2. In another terminal:
        uv run python scripts/simulate.py             # you are a PIOLET client (Ex1)
@@ -137,7 +138,9 @@ def check_server(client: httpx.Client, url: str) -> None:
             "It may still be starting (first start downloads the voice model): check its logs."
         )
     if response.status_code == 404:
-        sys.exit("The server is not in console mode. Restart it with WHATSAPP_PROVIDER=console.")
+        sys.exit(
+            "The server is not in console/hybrid mode. Set WHATSAPP_PROVIDER=console or hybrid."
+        )
     response.raise_for_status()
 
 

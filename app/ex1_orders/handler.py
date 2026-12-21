@@ -14,8 +14,9 @@ from typing import Protocol
 
 from app.ex1_orders.agent import OrderAgent
 from app.ex1_orders.conversation import ConversationStore
-from app.ex1_orders.intents import is_cancel, parse_validation
+from app.ex1_orders.intents import is_cancel, is_courtesy, parse_validation
 from app.ex1_orders.messages import (
+    COURTESY,
     cancel_message,
     confirmation_message,
     quote_message,
@@ -74,6 +75,8 @@ class Ex1Assistant:
                 reply = render_error(exc)
         elif is_cancel(text):
             reply = cancel_message(self.orders.cancel_active_quote(customer))
+        elif is_courtesy(text):
+            reply = COURTESY
         elif self.agent is None:
             reply = AI_DISABLED
         else:

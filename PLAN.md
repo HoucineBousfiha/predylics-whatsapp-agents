@@ -353,8 +353,13 @@ inbound messages from the activated number are mapped to our account.
   mark as read (best effort).
 - [x] Ex2: providers that send no filename/MIME (Infobip) → the PDF parser decides after download.
 - [x] **10 new tests (134 total).**
-- [ ] On the Mac: `.env` → `WHATSAPP_PROVIDER=infobip`, `EX1_PHONE_NUMBER_ID=447860088970`, `PUBLIC_BASE_URL=<ngrok>`.
-- [ ] Portal: Subscription Management → WhatsApp → Inbound message → `<ngrok>/webhook?token=<secret>`.
+- [x] On the Mac: `.env` → `WHATSAPP_PROVIDER=infobip`, `EX1_PHONE_NUMBER_ID=447860088970`, `PUBLIC_BASE_URL=<ngrok>`.
+- [x] Portal: subscription `predylics-whatsapp-inbound` (INBOUND_MESSAGE) → profile `predylics-ngrok-2`; number keyword
+  `BOUSFIHAHOUCINE9` → Apply subscription. Verified by API with `scripts/infobip_check.py`.
+- [x] **Proven end to end (22:05):** Infobip-format webhook through ngrok → secret check → Claude → reply delivered on
+  the real phone via Infobip (`/whatsapp/1/message/text` 200).
+- ⛔ **Blocker:** Infobip's inbound log is empty — the shared trial number never assigns my WhatsApp messages to my
+  account (plain text, username, or keyword-prefixed), so nothing is forwarded. Not fixable on our side.
 - [ ] Real run Ex1 (text + voice) → **video 1**. Then `doctor.yaml`: doctor `phone_number_id: "447860088970"`, P01 = my
   number → real run Ex2 → **video 2**. Save messages: simulator for edge cases, WhatsApp for the videos.
 
@@ -483,7 +488,7 @@ terraform ──────┘
 ## Phase 12 — Final review & submission
 
 - [ ] No secrets in the repo (`git log -p | grep -i token` check), `.env.example` only.
-- [ ] **Rotate secrets after the test:** Meta App Secret (Reset), Anthropic key (revoke `test.`), Meta tokens, **Infobip API key `predylics-demo`** (pasted in chat).
+- [ ] **Rotate secrets after the test:** Meta App Secret (Reset), Anthropic key (revoke `test.`), Meta tokens, **Infobip API keys `predylics-demo` + the 2nd key** (pasted in chat), Infobip webhook token.
 - [ ] Fresh clone → install → tests pass.
 - [ ] Re-test both WhatsApp demos one last time.
 - [ ] Repo public (or reviewer invited).
@@ -513,3 +518,6 @@ terraform ──────┘
 | 2026-12-21 | **Phase 11:** full French README (deliverables map, architecture, tested vs proposed). |
 | 2026-12-21 | **Twilio provider** built as a backup (HMAC-SHA1 webhooks, signed PDF links; 124 tests green). Decision: keep **Meta** as main provider, retest tomorrow. |
 | 2026-12-21 | Twilio: no trial in Morocco. **Infobip** free trial works (test sender +44 7860 088970, message received). `InfobipProvider` built; 134 tests green. |
+| 2026-12-21 | Infobip: outbound + our whole chain proven on the real phone; **inbound never reaches the account** on the shared trial number (empty inbound log). Decision: hybrid (free). |
+| 2026-12-21 | Decision: **no paid provider**. Built `WHATSAPP_PROVIDER=hybrid` (simulator in, real WhatsApp out via Infobip); 138 tests green. Next: record Ex1 + Ex2 videos in hybrid mode. |
+| 2026-12-21 | Demo bug: "Merci, bonne journée" after confirmation -> model created Devis 3. Fix: deterministic courtesy reply (`is_courtesy`) + prompt rule 9; regression test. 148 tests green. |

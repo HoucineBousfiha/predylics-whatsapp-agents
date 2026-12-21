@@ -3,6 +3,7 @@
 from app.config import BASE_DIR, ConfigError, Settings, secret_value
 from app.whatsapp.base import WhatsAppError, WhatsAppProvider
 from app.whatsapp.console import ConsoleProvider
+from app.whatsapp.hybrid import HybridProvider
 from app.whatsapp.infobip import InfobipProvider
 from app.whatsapp.media_links import MediaLinkSigner
 from app.whatsapp.meta import MetaCloudProvider
@@ -34,7 +35,7 @@ def build_provider(settings: Settings) -> WhatsAppProvider:
             public_base_url=settings.public_base_url,
             media_links=MediaLinkSigner(token),
         )
-    if settings.whatsapp_provider == "infobip":
+    if settings.whatsapp_provider in ("infobip", "hybrid"):
         key = secret_value(settings.infobip_api_key)
         secret = secret_value(settings.infobip_webhook_secret)
         if not (key and settings.infobip_base_url and secret and settings.public_base_url):
@@ -42,11 +43,18 @@ def build_provider(settings: Settings) -> WhatsAppProvider:
                 "Infobip needs INFOBIP_API_KEY, INFOBIP_BASE_URL, INFOBIP_WEBHOOK_SECRET"
                 " and PUBLIC_BASE_URL"
             )
-        return InfobipProvider(
+        infobip = InfobipProvider(
             api_key=key,
             base_url=settings.infobip_base_url,
             webhook_secret=secret,
             public_base_url=settings.public_base_url,
             media_links=MediaLinkSigner(key),
+        )
+        if settings.whatsapp_provider == "infobip":
+            return infobip
+        return HybridProvider(
+            media_root=BASE_DIR,
+            app_secret=secret_value(settings.whatsapp_app_secret) or None,
+            outbound=infobip,
         )
     raise ConfigError(f"unknown WhatsApp provider {settings.whatsapp_provider!r}")
