@@ -13,8 +13,8 @@
 | # | Phase | Status |
 |---|-------|--------|
 | 0 | Decisions, accounts & tools | ✅ done (Meta sending locked → see blocker log) |
-| 1 | Repo skeleton & configuration | ⏳ built & tested — waiting for first push |
-| 2 | WhatsApp foundation (echo bot) | ☐ |
+| 1 | Repo skeleton & configuration | ✅ done — 9 tests green, committed (push = last step) |
+| 2 | WhatsApp foundation (echo bot) | ⏭ next |
 | 3 | Ex1 — Business core (no AI) | ☐ |
 | 4 | Ex1 — AI agent (LLM + tools) | ☐ |
 | 5 | Ex1 — Voice notes | ☐ |
@@ -35,7 +35,7 @@
 - [x] **LLM provider:** Claude (Anthropic API) ✅ — `claude-haiku-5-5` for development, `claude-sonnet-5-5` for the demo (switch via `LLM_MODEL`)
 - [x] **Transcription:** faster-whisper, run locally (free, no API key, `language="fr"`) ✅
 - [x] **WhatsApp provider:** Meta WhatsApp Cloud API directly ✅
-- [ ] **Database:** SQLite locally (SQLAlchemy) → Firestore or Cloud SQL on GCP (described in Terraform).
+- [x] **Database:** SQLite locally (SQLAlchemy, added in Phase 3) → Cloud SQL / Firestore on GCP (described in Terraform) ✅
 
 ### Accounts to create
 - [x] **Meta for Developers** account → create an app of type *Business* → add the **WhatsApp** product.
@@ -46,14 +46,15 @@
   - [ ] *Ex1 and Ex2 are two different businesses:* ideally create **two test numbers / apps** (one "PIOLET", one "Cabinet médical").
 - [x] **Anthropic API key** — create a dedicated key `predylics-test` (no transcription key needed with faster-whisper).
 - [ ] **Google Cloud** project (billing enabled) — for Cloud Run + Terraform.
-- [ ] **GitHub** repo (public, or private + invite the reviewer).
+- [x] **GitHub** repo: `https://github.com/HoucineBousfiha/predylics-whatsapp-agents` (public) ✅
 
 ### Local tools
-- [ ] Python 3.12, `uv` or `pip`, Git, Docker
-- [ ] `ngrok` (public HTTPS URL for the webhook while developing)
-- [ ] `gcloud` CLI, `terraform` CLI
+- [x] Python **3.12.16** installed with **uv 0.14.0** (macOS system Python 3.9.6 left untouched), Git 2.54, Docker 29.8 ✅
+- [x] `ngrok` 3.39 installed (public HTTPS URL for the webhook) — [ ] check authtoken with `ngrok config check` in Phase 2
+- [ ] `gcloud` CLI, `terraform` CLI (needed from Phase 8)
 
 ✅ **Milestone:** you can send the `hello_world` template from the Meta dashboard to your phone.
+→ **Partially reached:** inbound ✅, outbound blocked by Meta (see blocker log). Not blocking the next phases.
 
 ### ⚠️ Blocker log — 2026-12-21
 - Inbound works (webhook received "Hello" from +212…).
@@ -68,7 +69,13 @@
 
 ### Design decision from this blocker
 WhatsApp layer = one interface `WhatsAppProvider` (`send_text`, `send_document`, `download_media`, `parse_webhook`)
-with two implementations: `MetaCloudProvider` and `TwilioProvider`, chosen by `WHATSAPP_PROVIDER=meta|twilio` in `.env`.
+with implementations `MetaCloudProvider` and `TwilioProvider`, chosen by `WHATSAPP_PROVIDER=meta|twilio` in `.env`,
+plus a `ConsoleProvider` for the local simulator (prints outgoing messages instead of sending them).
+
+### 🔐 Security notes
+- Secrets live **only** in `.env` (git-ignored). Verified: `.env` and `config/doctor.yaml` absent from `git status`.
+- The Meta App Secret and the Anthropic key appeared in chat screenshots → **rotate both after the test** (see Phase 12).
+- The Meta access token is temporary (~24 h) → replaced by a System User token in Phase 2.
 
 ---
 
@@ -85,9 +92,9 @@ predylics-whatsapp-agents/
 │   │   ├── base.py             # WhatsAppProvider interface
 │   │   ├── meta.py             # Meta Cloud API provider
 │   │   ├── twilio.py           # Twilio provider (fallback)
+│   │   ├── console.py          # prints messages (local simulator)
 │   │   ├── webhook.py          # GET verify + POST receive
 │   │   ├── signature.py        # X-Hub-Signature-256 check
-│   │   ├── client.py           # send text / upload media / send document / download media
 │   │   └── models.py           # parsed webhook payloads
 │   ├── common/
 │   │   ├── db.py               # engine, session, transactions
@@ -107,10 +114,12 @@ predylics-whatsapp-agents/
 │       ├── ledger.py           # sent-prescriptions log (no double sends)
 │       └── handler.py          # full flow
 ├── config/
-│   ├── catalog.yaml            # Ex1 catalogue seed (STD / HYD / MINI)
-│   └── doctor.yaml             # Ex2 doctor number + patients + prescription files
+│   ├── catalog.yaml            # Ex1 catalogue seed (STD / HYD / MINI) — committed
+│   ├── doctor.example.yaml     # Ex2 template: doctor number + patients + prescriptions — committed
+│   └── doctor.yaml             # real values (git-ignored, copied from the example)
 ├── data/ordonnances/           # Ex2 PDFs (ordonnance-P01.pdf, ordonnance-P02.pdf)
 ├── samples/                    # bilan-P01.pdf, bilan-P02.pdf (for tests/demo)
+├── scripts/simulate.py         # local WhatsApp simulator (sends signed fake webhooks)
 ├── tests/
 ├── infra/main.tf
 ├── .github/workflows/ci.yml
@@ -122,26 +131,41 @@ predylics-whatsapp-agents/
 ```
 
 ### Tasks
-- [ ] `git init` (on your Mac) · [x] `.gitignore` (`.env`, `*.db`, `__pycache__`, `.terraform/`)
-- [x] `pyproject.toml` with deps: `fastapi uvicorn httpx pydantic-settings sqlalchemy pyyaml pypdf anthropic faster-whisper`; dev: `pytest ruff`
-- [x] `.env.example` — every secret/setting, **no real values**:
-  ```
-  WHATSAPP_TOKEN=
-  WHATSAPP_APP_SECRET=
-  WHATSAPP_VERIFY_TOKEN=
-  EX1_PHONE_NUMBER_ID=        # PIOLET number (configurable)
-  EX2_PHONE_NUMBER_ID=        # doctor's number (configurable)
-  ANTHROPIC_API_KEY=
-  LLM_MODEL=claude-haiku-5-5
-  WHISPER_MODEL=small           # faster-whisper model size
-  DATABASE_URL=sqlite:///./local.db
-  DOCTOR_CONFIG_PATH=config/doctor.yaml
-  CATALOG_PATH=config/catalog.yaml
-  ```
-- [x] `config.py` loads env + YAML; app fails fast with a clear error if something is missing.
-- [x] `GET /health` endpoint.
+- [x] `.gitignore` — excludes `.env`, `config/doctor.yaml`, `.venv/`, caches, `*.db`, Terraform state
+- [x] `pyproject.toml` + `uv.lock` — Python ≥ 3.12; deps for this phase only:
+  `fastapi uvicorn[standard] pydantic pydantic-settings pyyaml httpx`; dev: `pytest ruff`.
+  Later phases add `sqlalchemy` (3), `anthropic` (4), `faster-whisper` (5), `pypdf` (7).
+- [x] `.env.example` — every setting documented, **no real values**:
+  `APP_ENV, LOG_LEVEL, WHATSAPP_PROVIDER, WHATSAPP_API_VERSION, WHATSAPP_TOKEN, WHATSAPP_APP_SECRET,
+  WHATSAPP_VERIFY_TOKEN, EX1_PHONE_NUMBER_ID, TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, ANTHROPIC_API_KEY,
+  LLM_MODEL, WHISPER_MODEL, DATABASE_URL, CATALOG_PATH, DOCTOR_CONFIG_PATH`
+  (the doctor's number lives in `config/doctor.yaml`, editable by the doctor).
+- [x] `.env` filled locally (5 values) — server logs `config ok`, no "missing settings" warning.
+- [x] `app/config.py` — loads + validates `.env` and YAML (pydantic):
+  - catalogue: unique refs, prices/surfaces > 0, exact decimals (`Decimal`)
+  - doctor config: unique patients & numbers, phone normalisation (`+212 6…` → `2126…`), prescription PDFs must exist
+  - **fail fast:** missing file → clear error + hint ("copy doctor.example.yaml…");
+    missing secret → fatal in `prod`, warning in `local`
+- [x] `config/catalog.yaml` — STD / HYD / MINI; "hydrofuge" alone deliberately **not** an alias (forces a clarifying question)
+- [x] `config/doctor.example.yaml` — P01 / P02 with fake numbers, `authorized: true`
+- [x] Test PDFs copied: `samples/bilan-P0x.pdf`, `data/ordonnances/ordonnance-P0x.pdf`
+- [x] `app/main.py` — FastAPI + startup validation + `GET /health`
+- [x] Tests: `test_health.py`, `test_config.py` (catalogue = spec values, duplicates rejected, phone normalisation,
+  missing-file hint, prod refuses to start without secrets)
+- [x] `README.md` (short version — full one in Phase 11)
+- [x] `git init` + first commit on your Mac
+- [ ] `git push -u origin main`
 
-✅ **Milestone:** `uvicorn app.main:app --reload` runs, `/health` returns `ok`, `pytest` runs (0 tests).
+### Tested commands (for the README)
+```bash
+uv sync                                          # ✅
+cp config/doctor.example.yaml config/doctor.yaml # ✅
+uv run pytest                                    # ✅ 9 passed
+uv run ruff check . && uv run ruff format --check .   # ✅
+uv run uvicorn app.main:app --reload             # ✅ /health → {"status":"ok","version":"0.1.0"}
+```
+
+✅ **Milestone:** `uvicorn app.main:app --reload` runs, `/health` returns `ok`, `pytest` runs. → **Reached** (9 tests).
 
 ---
 
@@ -155,7 +179,11 @@ predylics-whatsapp-agents/
   - [ ] **Dedupe** on `message.id` (store processed IDs; Meta retries webhooks).
   - [ ] Answer **200 fast**; do the work in a background task.
 - [ ] **Client:** `send_text(to, body, phone_number_id)`, `mark_as_read(message_id)`.
-- [ ] **Router:** `phone_number_id == EX1_PHONE_NUMBER_ID` → Ex1 handler; `EX2_…` → Ex2 handler.
+- [ ] **Router:** `phone_number_id == EX1_PHONE_NUMBER_ID` → Ex1 handler; `== doctor.phone_number_id` (doctor.yaml) → Ex2 handler.
+- [ ] **Providers:** `base.py` interface + `meta.py` + `console.py` (Twilio added only if the Meta lock persists).
+- [ ] **Local simulator** `scripts/simulate.py`: type a message → signed fake webhook → see the bot's reply (ConsoleProvider).
+- [ ] Test fixture from the real inbound payload (anonymised number).
+- [ ] Permanent Meta token (System User) → replace the temporary one in `.env`.
 - [ ] Run `ngrok http 8000` → set Callback URL + Verify Token in Meta *WhatsApp > Configuration* → subscribe to `messages`.
 - [ ] Tests: signature valid/invalid, verify handshake, dedupe.
 
@@ -263,17 +291,18 @@ predylics-whatsapp-agents/
 ## Phase 7 — Ex2 Lab result in → prescription out
 
 ### Configuration (no code change needed)
-`config/doctor.yaml`:
+`config/doctor.yaml` (git-ignored; template `config/doctor.example.yaml` — already created in Phase 1):
 ```yaml
 doctor:
-  phone_number_id: "${EX2_PHONE_NUMBER_ID}"   # doctor's WhatsApp number — configurable
+  name: Cabinet medical (demo)
+  phone_number_id: "<Meta phone number ID of the doctor's WhatsApp>"
 patients:
   - patient_id: P01
-    whatsapp: "2126XXXXXXXX"                   # sender number (international, no +)
+    whatsapp: "+212 6XX XXX XXX"        # normalised to digits at startup
     prescription: data/ordonnances/ordonnance-P01.pdf
-    authorized: true                          # doctor's approval
+    authorized: true                    # doctor's approval
   - patient_id: P02
-    whatsapp: "2126YYYYYYYY"
+    whatsapp: "+212 6YY YYY YYY"
     prescription: data/ordonnances/ordonnance-P02.pdf
     authorized: true
 ```
@@ -371,6 +400,7 @@ runtime identity + the link between them**; other resources can be comments.
 ## Phase 12 — Final review & submission
 
 - [ ] No secrets in the repo (`git log -p | grep -i token` check), `.env.example` only.
+- [ ] **Rotate secrets after the test:** Meta App Secret (Reset), Anthropic key (revoke `test.`), Meta tokens.
 - [ ] Fresh clone → install → tests pass.
 - [ ] Re-test both WhatsApp demos one last time.
 - [ ] Repo public (or reviewer invited).
@@ -378,3 +408,15 @@ runtime identity + the link between them**; other resources can be comments.
   how to test, and availability for the CTO interview.
 
 ✅ **Milestone:** email sent. 🎯
+
+---
+
+## Session log
+
+| Date | What happened |
+|---|---|
+| 2026-12-21 | Test received & analysed. Plan written. Stack chosen (Python/FastAPI, Claude, faster-whisper, Meta Cloud API). |
+| 2026-12-21 | Meta app **PIOLET Orders** + portfolio **Houcine Dev** created; test number +1 555 653 5350; inbound webhook OK. |
+| 2026-12-21 | Outbound blocked: **131031 Business Account locked** (new account). Provider abstraction + Twilio Plan B decided. |
+| 2026-12-21 | Anthropic key created; Python 3.12.16 via uv; GitHub repo created. **Phase 0 done.** |
+| 2026-12-21 | **Phase 1 done:** skeleton, validated config, `/health`, 9 tests green, `.env` filled, first commit. |
