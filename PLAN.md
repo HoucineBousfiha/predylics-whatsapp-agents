@@ -521,3 +521,4 @@ terraform ──────┘
 | 2026-12-21 | Infobip: outbound + our whole chain proven on the real phone; **inbound never reaches the account** on the shared trial number (empty inbound log). Decision: hybrid (free). |
 | 2026-12-21 | Decision: **no paid provider**. Built `WHATSAPP_PROVIDER=hybrid` (simulator in, real WhatsApp out via Infobip); 138 tests green. Next: record Ex1 + Ex2 videos in hybrid mode. |
 | 2026-12-21 | Demo bug: "Merci, bonne journée" after confirmation -> model created Devis 3. Fix: deterministic courtesy reply (`is_courtesy`) + prompt rule 9; regression test. 148 tests green. |
+| 2026-12-21 | Ex2 demo: real prescription PDF delivered on the phone via Infobip. Texts made context-aware (name, thanks before/after delivery, no medical answers -> contact the practice); courtesy detection handles "Mercii", "Merci bcp". 152 tests green. |

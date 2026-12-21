@@ -37,57 +37,25 @@ def is_cancel(text: str) -> bool:
     return bool(_CANCEL.search(_fold(text)))
 
 
-_COURTESY_WORDS = {
-    "merci",
-    "beaucoup",
-    "mille",
-    "fois",
-    "bonne",
-    "bon",
-    "journee",
-    "soiree",
-    "fin",
-    "de",
-    "au",
-    "revoir",
-    "a",
-    "bientot",
-    "ok",
-    "okay",
-    "d",
-    "accord",
-    "daccord",
-    "parfait",
-    "super",
-    "top",
-    "genial",
-    "cordialement",
-    "bye",
-    "salut",
-    "thanks",
-    "thank",
-    "you",
-    "c",
-    "est",
-    "note",
-    "vous",
-    "aussi",
-    "egalement",
-    "tres",
-    "bien",
-    "nickel",
-    "excellent",
-}
-_COURTESY_CORE = {
-    "merci",
-    "revoir",
-    "bientot",
-    "journee",
-    "soiree",
-    "thanks",
-    "bye",
-    "cordialement",
-}
+_COURTESY_WORDS = set(
+    """
+    merci beaucoup mille fois bonne bon journee soiree fin de au revoir a bientot ok okay d
+    accord daccord parfait super top genial cordialement bye salut thanks thank you c est note
+    vous aussi egalement tres bien nickel excellent bcp mrc thx cimer docteur dr doc madame
+    monsieur encore
+    """.split()
+)
+_COURTESY_CORE = set(
+    "merci revoir bientot journee soiree thanks bye cordialement mrc thx cimer".split()
+)
+
+
+def _courtesy_word(word: str) -> str | None:
+    """The word, or its form without a repeated last letter ("mercii" -> "merci"), if known."""
+    for candidate in (word, re.sub(r"(.)\1+$", r"\1", word)):
+        if candidate in _COURTESY_WORDS:
+            return candidate
+    return None
 
 
 def is_courtesy(text: str) -> bool:
@@ -95,5 +63,5 @@ def is_courtesy(text: str) -> bool:
 
     Answered by a fixed message: the model never gets a chance to re-quote a past order.
     """
-    words = re.findall(r"[a-z]+", _fold(text))
-    return bool(words) and set(words) <= _COURTESY_WORDS and bool(set(words) & _COURTESY_CORE)
+    words = [_courtesy_word(w) for w in re.findall(r"[a-z]+", _fold(text))]
+    return bool(words) and None not in words and bool(set(words) & _COURTESY_CORE)

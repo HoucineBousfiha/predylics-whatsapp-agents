@@ -10,6 +10,44 @@ UNKNOWN_SENDER = (
 SEND_PDF = (
     "Bonjour, pour recevoir votre ordonnance, envoyez ici votre résultat d'analyse au format PDF."
 )
+
+
+def _hello(name: str | None) -> str:
+    return f"Bonjour {name}" if name else "Bonjour"
+
+
+def send_pdf(name: str | None) -> str:
+    """Text from a patient who has not received a prescription yet."""
+    if not name:
+        return SEND_PDF
+    return (
+        f"{_hello(name)}, pour recevoir votre ordonnance, envoyez ici votre résultat d'analyse "
+        "au format PDF (trombone 📎 > Document)."
+    )
+
+
+def thanks(name: str | None, delivered: bool) -> str:
+    who = f", {name}" if name else ""
+    if delivered:
+        return (
+            f"Avec plaisir{who} ! Prenez soin de vous. Pour toute question sur votre traitement, "
+            "contactez directement le cabinet."
+        )
+    return (
+        f"Avec plaisir{who} ! Dès que vous avez votre résultat d'analyse, envoyez-le ici en PDF "
+        "pour recevoir votre ordonnance."
+    )
+
+
+def after_delivery(name: str | None, sent_at: datetime) -> str:
+    """Any other text once the prescription was sent: no medical answer, point to the doctor."""
+    return (
+        f"{_hello(name)}, votre ordonnance vous a été envoyée le {sent_at:%d/%m/%Y à %H:%M} (UTC), "
+        "plus haut dans cette conversation. Pour une question médicale, contactez directement le "
+        "cabinet. Si vous avez un nouveau résultat d'analyse, envoyez-le ici en PDF."
+    )
+
+
 NOT_PDF = "Ce fichier n'est pas un PDF. Merci d'envoyer votre résultat d'analyse au format PDF."
 UNREADABLE = "Je n'arrive pas à lire ce PDF. Pouvez-vous le renvoyer ?"
 UNVERIFIABLE = (

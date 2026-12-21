@@ -43,6 +43,9 @@ def test_is_cancel(text, expected):
         ("merci", True),
         ("Super, merci, au revoir", True),
         ("Ok merci à bientôt 🙂", True),
+        ("Mercii", True),
+        ("Merci bcp", True),
+        ("Merci docteur !", True),
         ("Parfait", False),  # no thanks/goodbye word: left to the model
         ("Merci, il me faut aussi 3 plaques standard", False),
         ("Merci, et 5 plaques hydrofuges grand format", False),

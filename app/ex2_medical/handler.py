@@ -14,6 +14,7 @@ from __future__ import annotations
 import hashlib
 import logging
 
+from app.ex1_orders.intents import is_courtesy
 from app.ex2_medical import messages
 from app.ex2_medical.ledger import AlreadyDelivered, DeliveryLedger
 from app.ex2_medical.pdf_check import UnreadableDocument, patient_ids
@@ -43,6 +44,16 @@ class PrescriptionRelay:
         if reply:
             await provider.send_text(message.business_id, message.sender, reply)
 
+    def _text_reply(self, patient_id: str, message: IncomingMessage) -> str:
+        """Fixed, context-aware texts (no LLM on the medical number: predictable by design)."""
+        sent = [d.sent_at for d in self.ledger.deliveries(patient_id) if d.sent_at]
+        name = message.profile_name
+        if message.type is MessageType.TEXT and is_courtesy(message.text or ""):
+            return messages.thanks(name, delivered=bool(sent))
+        if sent and message.type is MessageType.TEXT:
+            return messages.after_delivery(name, max(sent))
+        return messages.send_pdf(name)
+
     async def _process(self, message: IncomingMessage, provider: WhatsAppProvider) -> str | None:
         config = self.registry.current()
         patient = config.by_whatsapp(message.sender)
@@ -50,7 +61,7 @@ class PrescriptionRelay:
             logger.warning("ex2: unregistered sender %s", message.sender)
             return messages.UNKNOWN_SENDER
         if message.type is not MessageType.DOCUMENT or not message.media_id:
-            return messages.SEND_PDF
+            return self._text_reply(patient.patient_id, message)
         if not _is_pdf(message):
             return messages.NOT_PDF
 

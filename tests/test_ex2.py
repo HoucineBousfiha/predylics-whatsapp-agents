@@ -122,9 +122,28 @@ def test_document_without_patient_id_gets_nothing(client):
 # ------------------------------------------------------------------ other inputs
 
 
-def test_text_message_asks_for_the_pdf(client):
+def test_text_message_asks_for_the_pdf_by_name(client):
     post_webhook(client, text_payload("Bonjour docteur", "wamid.EX2-T", business_id=DOCTOR_NUMBER))
-    assert [r["body"] for r in outbox(client)] == [messages.SEND_PDF]
+    assert [r["body"] for r in outbox(client)] == [messages.send_pdf("Client Test")]
+    assert outbox(client) == []
+    post_webhook(client, text_payload("Merci", "wamid.EX2-T2", business_id=DOCTOR_NUMBER))
+    assert [r["body"] for r in outbox(client)] == [messages.thanks("Client Test", delivered=False)]
+
+
+def test_texts_after_delivery_are_aware_of_it(client):
+    """Seen in the demo: "Mercii" after receiving the prescription asked for the PDF again."""
+    post_webhook(client, document_payload("samples/bilan-P01.pdf", "wamid.EX2-D"))
+    outbox(client)
+    post_webhook(client, text_payload("Mercii", "wamid.EX2-M", business_id=DOCTOR_NUMBER))
+    post_webhook(client, text_payload("Merci bcp", "wamid.EX2-M2", business_id=DOCTOR_NUMBER))
+    post_webhook(
+        client,
+        text_payload("Je dois le prendre le matin ?", "wamid.EX2-Q", business_id=DOCTOR_NUMBER),
+    )
+    replies = [r["body"] for r in outbox(client)]
+    assert replies[:2] == [messages.thanks("Client Test", delivered=True)] * 2
+    assert replies[2].startswith("Bonjour Client Test, votre ordonnance vous a été envoyée le ")
+    assert "contactez directement le cabinet" in replies[2]
 
 
 def test_non_pdf_file_is_refused(client):
