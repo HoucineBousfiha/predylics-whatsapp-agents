@@ -42,7 +42,7 @@ class Settings(BaseSettings):
     log_level: str = "INFO"
 
     # WhatsApp
-    whatsapp_provider: Literal["meta", "twilio"] = "meta"
+    whatsapp_provider: Literal["meta", "console", "twilio"] = "meta"
     whatsapp_api_version: str = "v25.0"
     whatsapp_token: SecretStr | None = None
     whatsapp_app_secret: SecretStr | None = None
@@ -70,9 +70,14 @@ class Settings(BaseSettings):
         required = ["anthropic_api_key", "ex1_phone_number_id"]
         if self.whatsapp_provider == "meta":
             required += ["whatsapp_token", "whatsapp_app_secret", "whatsapp_verify_token"]
-        else:
+        elif self.whatsapp_provider == "twilio":
             required += ["twilio_account_sid", "twilio_auth_token"]
         return [name.upper() for name in required if not _is_set(getattr(self, name))]
+
+
+def secret_value(value: SecretStr | None) -> str:
+    """Plain value of an optional secret ("" when unset)."""
+    return value.get_secret_value().strip() if value else ""
 
 
 def _is_set(value: object) -> bool:
@@ -192,8 +197,10 @@ def load_doctor_config(settings: Settings) -> DoctorConfig:
     return config
 
 
-def validate_startup(settings: Settings) -> None:
+def validate_startup(settings: Settings) -> tuple[Catalog, DoctorConfig]:
     """Fail fast on invalid config. Missing secrets are fatal in prod, a warning elsewhere."""
+    if settings.app_env == "prod" and settings.whatsapp_provider == "console":
+        raise ConfigError("WHATSAPP_PROVIDER=console is for local development only")
     catalog = load_catalog(settings)
     doctor = load_doctor_config(settings)
     logger.info(
@@ -207,3 +214,4 @@ def validate_startup(settings: Settings) -> None:
         raise ConfigError(f"missing required settings: {', '.join(missing)}")
     if missing:
         logger.warning("missing settings (ok for local dev): %s", ", ".join(missing))
+    return catalog, doctor

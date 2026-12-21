@@ -22,6 +22,30 @@ uv run pytest                                    # run the tests
 uv run uvicorn app.main:app --reload             # http://127.0.0.1:8000/health
 ```
 
+## Local WhatsApp simulator (no Meta account needed)
+
+The `console` provider records the bot's replies instead of sending them, and
+`scripts/simulate.py` sends real Meta-format webhooks (signed with `WHATSAPP_APP_SECRET`).
+
+```bash
+# terminal 1 - server in console mode
+WHATSAPP_PROVIDER=console uv run uvicorn app.main:app --reload
+
+# terminal 2 - you are the customer
+uv run python scripts/simulate.py             # chat with PIOLET (Ex1)
+uv run python scripts/simulate.py --doctor    # write to the doctor (Ex2)
+#   inside: type text, or /pdf samples/bilan-P01.pdf, or /quit
+```
+
+## Real WhatsApp (Meta Cloud API)
+
+```bash
+uv run uvicorn app.main:app --reload     # WHATSAPP_PROVIDER=meta in .env
+ngrok http 8000                           # public HTTPS URL
+```
+In Meta *WhatsApp > Configuration*: Callback URL `https://<ngrok-id>.ngrok-free.app/webhook`,
+Verify token = `WHATSAPP_VERIFY_TOKEN`, subscribe to the `messages` field.
+
 ## Configuration without code
 
 | What | Where |

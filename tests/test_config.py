@@ -50,6 +50,7 @@ def test_missing_config_file_gives_a_helpful_hint(monkeypatch):
 
 
 def test_prod_refuses_to_start_without_secrets(monkeypatch):
+    monkeypatch.setenv("WHATSAPP_PROVIDER", "meta")
     monkeypatch.setenv("APP_ENV", "prod")
     for name in (
         "ANTHROPIC_API_KEY",
@@ -61,4 +62,11 @@ def test_prod_refuses_to_start_without_secrets(monkeypatch):
         monkeypatch.setenv(name, "")
     get_settings.cache_clear()
     with pytest.raises(ConfigError, match="WHATSAPP_TOKEN"):
+        validate_startup(get_settings())
+
+
+def test_prod_refuses_console_provider(monkeypatch):
+    monkeypatch.setenv("APP_ENV", "prod")
+    get_settings.cache_clear()
+    with pytest.raises(ConfigError, match="console"):
         validate_startup(get_settings())

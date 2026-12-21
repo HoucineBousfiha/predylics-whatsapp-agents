@@ -1,0 +1,36 @@
+{
+  "object": "whatsapp_business_account",
+  "entry": [
+    {
+      "id": "222222222222222",
+      "changes": [
+        {
+          "value": {
+            "messaging_product": "whatsapp",
+            "metadata": {
+              "display_phone_number": "15550000000",
+              "phone_number_id": "111111111111111"
+            },
+            "statuses": [
+              {
+                "id": "wamid.TEST-OUT-0001",
+                "status": "failed",
+                "timestamp": "1797871722",
+                "recipient_id": "212600000001",
+                "errors": [
+                  {
+                    "code": 131031,
+                    "title": "Business Account locked",
+                    "message": "Business Account locked",
+                    "error_data": {"details": "Business account has been locked."}
+                  }
+                ]
+              }
+            ]
+          },
+          "field": "messages"
+        }
+      ]
+    }
+  ]
+}

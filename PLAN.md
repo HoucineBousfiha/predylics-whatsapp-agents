@@ -13,9 +13,9 @@
 | # | Phase | Status |
 |---|-------|--------|
 | 0 | Decisions, accounts & tools | ✅ done (Meta sending locked → see blocker log) |
-| 1 | Repo skeleton & configuration | ✅ done — 9 tests green, committed (push = last step) |
-| 2 | WhatsApp foundation (echo bot) | ⏭ next |
-| 3 | Ex1 — Business core (no AI) | ☐ |
+| 1 | Repo skeleton & configuration | ✅ done — pushed (`9bc8b88`, `ed461d5`) |
+| 2 | WhatsApp foundation (echo bot) | ✅ built — 32 tests green, simulator works; real WhatsApp waits for Meta unlock |
+| 3 | Ex1 — Business core (no AI) | ⏭ next |
 | 4 | Ex1 — AI agent (LLM + tools) | ☐ |
 | 5 | Ex1 — Voice notes | ☐ |
 | 6 | Ex1 — End-to-end on real WhatsApp + demo | ☐ |
@@ -154,7 +154,7 @@ predylics-whatsapp-agents/
   missing-file hint, prod refuses to start without secrets)
 - [x] `README.md` (short version — full one in Phase 11)
 - [x] `git init` + first commit on your Mac
-- [ ] `git push -u origin main`
+- [x] `git push -u origin main`
 
 ### Tested commands (for the README)
 ```bash
@@ -171,23 +171,38 @@ uv run uvicorn app.main:app --reload             # ✅ /health → {"status":"ok
 
 ## Phase 2 — WhatsApp foundation (echo bot)
 
-- [ ] **Webhook verification (GET):** return `hub.challenge` if `hub.verify_token` matches.
-- [ ] **Receive (POST):**
-  - [ ] Verify `X-Hub-Signature-256` (HMAC-SHA256 of raw body with App Secret) → 401 if invalid.
-  - [ ] Parse `entry[].changes[].value` → `metadata.phone_number_id`, `contacts`, `messages[]`.
-  - [ ] Ignore `statuses` events (sent/delivered/read).
-  - [ ] **Dedupe** on `message.id` (store processed IDs; Meta retries webhooks).
-  - [ ] Answer **200 fast**; do the work in a background task.
-- [ ] **Client:** `send_text(to, body, phone_number_id)`, `mark_as_read(message_id)`.
-- [ ] **Router:** `phone_number_id == EX1_PHONE_NUMBER_ID` → Ex1 handler; `== doctor.phone_number_id` (doctor.yaml) → Ex2 handler.
-- [ ] **Providers:** `base.py` interface + `meta.py` + `console.py` (Twilio added only if the Meta lock persists).
-- [ ] **Local simulator** `scripts/simulate.py`: type a message → signed fake webhook → see the bot's reply (ConsoleProvider).
-- [ ] Test fixture from the real inbound payload (anonymised number).
+- [x] **Provider layer** (`app/whatsapp/`): `base.py` interface · `meta.py` (Cloud API via httpx) ·
+  `console.py` (records replies, reads `local:` media for the simulator) · `models.py` (provider-agnostic events).
+  Factory `build_provider()` picks one from `WHATSAPP_PROVIDER` (`console` is refused in `prod`).
+- [x] **Webhook verification (GET `/webhook`):** returns `hub.challenge` when `hub.verify_token` matches (constant-time compare).
+- [x] **Receive (POST `/webhook`):**
+  - [x] `X-Hub-Signature-256` = HMAC-SHA256(raw body, App Secret) → 401 if invalid
+  - [x] Parses text / audio / document / other + delivery statuses (failed statuses logged with error code, e.g. 131031)
+  - [x] **Dedupe** on `message.id` — SQLite table `processed_messages`, primary key = message id
+    (the database guarantees one winner even with concurrent retries)
+  - [x] Answers **200 fast**; processing runs as a background task (mark as read → route → handler)
+- [x] **DB layer** `app/common/db.py` (SQLAlchemy; `sqlite:///./local.db` resolved from the project root).
+- [x] **Router** `app/router.py`: `EX1_PHONE_NUMBER_ID` → Ex1, `doctor.phone_number_id` → Ex2, unknown → ignored + warning.
+- [x] **Echo handlers** `ex1_orders/handler.py`, `ex2_medical/handler.py` (replaced in Phases 4 and 7).
+- [x] **Local simulator** `scripts/simulate.py` (text, `/pdf`, `/audio`, `--doctor`) + `GET /dev/outbox` (console only).
+- [x] **Tests (32 green):** handshake ok/ko · missing/wrong signature · echo · same webhook twice → one reply ·
+  statuses ignored · Ex2 routing · unknown number ignored · invalid JSON · Meta request shapes (send text,
+  upload+send document, 2-step media download, API errors) · console media path-traversal refused.
+- [x] **Fixtures** from the real Meta payloads (inbound "Hello" + failed 131031), anonymised.
+- [ ] `ngrok config check` + set Callback URL & Verify Token in Meta *WhatsApp > Configuration* (test inbound for real).
 - [ ] Permanent Meta token (System User) → replace the temporary one in `.env`.
-- [ ] Run `ngrok http 8000` → set Callback URL + Verify Token in Meta *WhatsApp > Configuration* → subscribe to `messages`.
-- [ ] Tests: signature valid/invalid, verify handshake, dedupe.
+- [ ] Real WhatsApp echo — **waiting for Meta to unlock sending (131031)**; Twilio provider only if still locked.
+
+### Tested commands (for the README)
+```bash
+uv run pytest                                              # ✅ 32 passed
+WHATSAPP_PROVIDER=console uv run uvicorn app.main:app      # ✅
+uv run python scripts/simulate.py                          # ✅ "PIOLET (echo) : …"
+uv run python scripts/simulate.py --doctor  → /pdf samples/bilan-P01.pdf   # ✅ routed to Ex2
+```
 
 ✅ **Milestone:** you write on WhatsApp → bot replies "Echo: …". Sending the same webhook twice only replies once.
+→ **Reached with the simulator** (same code path, signed Meta-format webhooks). Real WhatsApp: pending Meta unlock.
 
 ---
 
@@ -420,3 +435,4 @@ runtime identity + the link between them**; other resources can be comments.
 | 2026-12-21 | Outbound blocked: **131031 Business Account locked** (new account). Provider abstraction + Twilio Plan B decided. |
 | 2026-12-21 | Anthropic key created; Python 3.12.16 via uv; GitHub repo created. **Phase 0 done.** |
 | 2026-12-21 | **Phase 1 done:** skeleton, validated config, `/health`, 9 tests green, `.env` filled, first commit. |
+| 2026-12-21 | **Phase 2 built:** provider layer (Meta + console), signed webhook, dedupe, router, simulator; 32 tests green. |
