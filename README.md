@@ -51,6 +51,24 @@ utilisent donc le mode `hybrid` (entrée simulée, **sortie réelle**), décrit 
 débloqué, seule la variable `WHATSAPP_PROVIDER` change (`meta`, `infobip` ou `twilio`) ; le code métier est
 identique.
 
+### Pourquoi une démo « hybride » ?
+
+L'objectif était une démo **100 % WhatsApp réel**. Quatre voies ont été essayées, dans cet ordre :
+
+| Voie | Résultat | Constat |
+|---|---|---|
+| **Meta Cloud API** (fournisseur principal) | Réception ✅ · envoi ❌ | Le webhook reçoit bien les messages (signature HMAC validée), mais tout envoi échoue avec `131031 Business Account locked` : Meta exige une **vérification d'entreprise**. Je n'ai pas d'entreprise enregistrée et je n'ai pas voulu déclarer de fausses informations. |
+| **Twilio** (sandbox WhatsApp) | Bloqué avant usage | Fournisseur codé et testé (signature officielle vérifiée), mais l'essai gratuit est **indisponible au Maroc** (« Trials are currently unavailable in Morocco ») : compte payant obligatoire. |
+| **Infobip** (essai gratuit) | Envoi ✅ · réception ❌ | Les réponses du bot arrivent bien sur le téléphone (texte et PDF). Mais le numéro d'essai est **partagé** : le journal des messages entrants du compte reste vide, alors que l'abonnement et le mot-clé sont corrects (vérifié par API avec [`scripts/infobip_check.py`](scripts/infobip_check.py)). |
+| Bibliothèques non officielles (whatsapp-web.js, Baileys…) | Écartées | Contraires aux conditions d'utilisation de WhatsApp, risque de bannissement du numéro, inutilisables en production. |
+
+**Ce qui est réel dans les vidéos :** Claude (compréhension, outils), Whisper (note vocale), le calcul des
+devis, la réservation du stock, les 5 contrôles de l'exercice 2, et **la livraison sur un vrai WhatsApp** (texte,
+et PDF d'ordonnance servi par lien signé). **Ce qui est simulé :** uniquement l'arrivée du message client, envoyé
+au même endpoint `/webhook`, au même format que Meta et signé HMAC comme un vrai webhook. La réception réelle
+a par ailleurs été vérifiée avec Meta (webhook reçu, signature validée) et est couverte par des tests construits
+sur de vrais payloads Meta. Passer en production avec un numéro débloqué = changer `WHATSAPP_PROVIDER`.
+
 Le même parcours est reproductible sans compte Meta avec le [simulateur](#simulateur-whatsapp-local) :
 
 ```text
@@ -342,8 +360,9 @@ uniquement sur `main`, après **approbation manuelle** (environnement GitHub `pr
 ## ⚠️ Limites connues et suites possibles
 
 - **Meta :** le compte Meta créé pour ce test est temporairement bloqué en envoi par Meta (erreur
-  `131031 Business Account locked`, compte récent) ; la réception fonctionne. La démo réelle passe donc
-  par **Infobip** (partenaire officiel de WhatsApp) — même code métier, une variable à changer.
+  `131031 Business Account locked`, vérification d'entreprise exigée) ; la réception fonctionne. Les vidéos
+  utilisent donc le mode `hybrid` (entrée simulée, envoi réel via Infobip) — voir
+  [Pourquoi une démo « hybride » ?](#pourquoi-une-démo--hybride--).
 - **Essai Infobip :** numéro de test partagé, envoi uniquement vers des numéros vérifiés, 100 messages. En production :
   un numéro WhatsApp dédié, seule la configuration change.
 - **Sandbox Twilio :** numéro partagé, chaque testeur doit d'abord envoyer `join <code>`. En production : un numéro
