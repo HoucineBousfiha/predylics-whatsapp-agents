@@ -9,6 +9,7 @@ from fastapi import FastAPI
 from app import __version__
 from app.common.db import Database
 from app.config import get_settings, validate_startup
+from app.ex1_orders.orders import OrderService
 from app.router import build_router
 from app.whatsapp import build_provider
 from app.whatsapp.webhook import router as webhook_router
@@ -20,13 +21,16 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     logging.basicConfig(
         level=settings.log_level, format="%(asctime)s %(levelname)s %(name)s: %(message)s"
     )
-    _catalog, doctor = validate_startup(settings)
+    catalog, doctor = validate_startup(settings)
     db = Database(settings.database_url)
     db.create_all()
+    orders = OrderService(db, catalog)
+    orders.seed_stock()
     provider = build_provider(settings)
 
     app.state.settings = settings
     app.state.db = db
+    app.state.orders = orders
     app.state.provider = provider
     app.state.router = build_router(settings, doctor)
     logging.getLogger(__name__).info("WhatsApp provider: %s", provider.name)

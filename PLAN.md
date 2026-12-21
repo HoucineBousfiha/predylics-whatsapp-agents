@@ -14,9 +14,9 @@
 |---|-------|--------|
 | 0 | Decisions, accounts & tools | ✅ done (Meta sending locked → see blocker log) |
 | 1 | Repo skeleton & configuration | ✅ done — pushed (`9bc8b88`, `ed461d5`) |
-| 2 | WhatsApp foundation (echo bot) | ✅ built — 32 tests green, simulator works; real WhatsApp waits for Meta unlock |
-| 3 | Ex1 — Business core (no AI) | ⏭ next |
-| 4 | Ex1 — AI agent (LLM + tools) | ☐ |
+| 2 | WhatsApp foundation (echo bot) | ✅ done — pushed (`4fd47af`); real WhatsApp waits for Meta unlock |
+| 3 | Ex1 — Business core (no AI) | ✅ built — 72 tests green |
+| 4 | Ex1 — AI agent (LLM + tools) | ⏭ next |
 | 5 | Ex1 — Voice notes | ☐ |
 | 6 | Ex1 — End-to-end on real WhatsApp + demo | ☐ |
 | 7 | Ex2 — Lab result in → prescription out | ☐ |
@@ -210,44 +210,34 @@ uv run python scripts/simulate.py --doctor  → /pdf samples/bilan-P01.pdf   # �
 
 > Rule: **all numbers come from code**, never from the LLM.
 
-- [ ] **Data model**
-  - `products(ref, name, surface_m2, unit_price_cents, stock)`
-  - `conversations(wa_id, phone_number_id, created_at)`
-  - `quotes(id, wa_id, number, status[active|replaced|cancelled|confirmed], created_at)`
-  - `quote_lines(quote_id, ref, quantity, unit_price_cents, line_total_cents)`
-  - `orders(id, quote_id UNIQUE, wa_id, total_cents, created_at)`
-  - `reservations(order_id, ref, quantity)`
-- [ ] Seed from `config/catalog.yaml`:
-  | Ref | Name | Surface | Price | Stock |
-  |---|---|---|---|---|
-  | STD | Standard | 3 m² | 9,20 € | 40 |
-  | HYD | Hydrofuge grand format | 3 m² | 14,80 € | 12 |
-  | MINI | Hydrofuge compacte | 1,5 m² | 8,90 € | 20 |
-- [ ] **pricing.py** (pure functions)
-  - `plates_for_area(area_m2, surface_m2) = ceil(area / surface)` → 7 m² STD = **3**
-  - `line_total = qty × unit_price` (integers in cents — no float errors)
-  - `format_eur(7400) → "74,00 €"`
-- [ ] **quotes.py**
-  - `create_quote(wa_id, lines)` → checks stock, number = last + 1, previous active → `replaced`
-  - `confirm_quote(wa_id, number)` → in **one transaction**: quote must be `active`, re-check stock,
-    decrement stock, create order + reservations, status `confirmed`.
-    Already confirmed → return existing order (**idempotent**). Replaced/cancelled → refused with reason.
-  - `cancel_active_quote(wa_id)`
-- [ ] **messages.py** (French templates) — must match the spec:
-  > Devis 2 • Remplace le devis 1. Plaque hydrofuge grand format (HYD), 5 pièces à 14,80 € chacune.
-  > Total à payer 74,00 €. Pour commander, écrivez ou dites « Je valide le devis 2 ».
-  > Vous pouvez aussi modifier la demande ou répondre « Annuler ».
+- [x] **Where data lives:** product name / price / surface → `config/catalog.yaml` (editable, read at startup);
+  runtime state → database. Stock is seeded from the YAML **only for new products** (live stock is never
+  overwritten on restart; delete `local.db` to start the demo over).
+- [x] **Tables** (`app/ex1_orders/models.py`): `stock(ref, quantity ≥ 0)` ·
+  `quotes(customer, number, status active|replaced|cancelled|confirmed, replaces, total_cents)` unique (customer, number) ·
+  `quote_lines` (price snapshot) · `orders(quote_id UNIQUE)` · `reservations`.
+- [x] **pricing.py** (pure): `plates_for_area` = ceil (7 m² STD → 3) · integer cents · `format_eur` → `74,00 €`.
+- [x] **orders.py — `OrderService`:**
+  - `create_quote` — prices lines, checks stock, previous active quote → `replaced`, number = last + 1
+    (refused quote ⇒ previous one stays active)
+  - `confirm_quote` — one transaction: only `active` quotes; conditional `UPDATE stock … WHERE quantity >= n`
+    per line ⇒ **all lines or nothing**; already confirmed ⇒ returns the same order (**idempotent**)
+  - `cancel_active_quote`, `active_quote`, `stock_of`
+  - typed errors: `InsufficientStock`, `QuoteReplaced`, `QuoteCancelled`, `QuoteNotFound`, `UnknownProduct`, `InvalidQuantity`
+- [x] **SQLite concurrency:** `BEGIN IMMEDIATE` so simultaneous confirmations queue instead of failing.
+- [x] **messages.py** — French templates; **devis 2 text matches the test's example character for character**;
+  "Votre commande est confirmée !"; every error explained (replaced → points to the active quote, stock → available qty).
+- [x] **intents.py** — guardrail parsing: `parse_validation` ("je valide le devis 2", "Validé devis n°2", negations refused)
+  and `is_cancel` ("Annuler", "j'annule"). Used in Phase 4 so the LLM can never confirm on its own.
+- [x] **Tests (40 new, 72 total):**
+  - [x] the exact scenario: 7 m² STD → devis 1 (27,60 €) → 5 HYD → devis 2 (74,00 €, exact text) → devis 1 refused → devis 2 confirmed → HYD 12 → 7
+  - [x] confirm twice → reserved once · **8 concurrent confirmations → reserved once**
+  - [x] stock too low at quote (15 HYD → 12 available) · stock taken between quote and confirmation
+  - [x] multi-line all-or-nothing rollback · multi-line message · restart keeps live stock
+  - [x] cancel · unknown quote number · numbering per customer · invalid / unknown products
+  - [x] pricing edge cases (6 → 2, 6.01 → 3, MINI 1.5 m²) · intents (accents, n°, negations)
 
-  > Votre commande est confirmée !
-- [ ] **Unit tests**
-  - [ ] 7 m² STD → 3 plates, 27,60 €
-  - [ ] 5 HYD → 74,00 €
-  - [ ] Devis 2 replaces devis 1; validating devis 1 is refused
-  - [ ] Confirm twice → stock decremented once
-  - [ ] Quantity > stock → refused with available quantity
-  - [ ] Cancel → nothing can be confirmed
-
-✅ **Milestone:** the whole scenario passes as a pytest test, without WhatsApp or LLM.
+✅ **Milestone:** the whole scenario passes as a pytest test, without WhatsApp or LLM. → **Reached** (`test_full_scenario_from_the_spec`).
 
 ---
 
@@ -436,3 +426,4 @@ runtime identity + the link between them**; other resources can be comments.
 | 2026-12-21 | Anthropic key created; Python 3.12.16 via uv; GitHub repo created. **Phase 0 done.** |
 | 2026-12-21 | **Phase 1 done:** skeleton, validated config, `/health`, 9 tests green, `.env` filled, first commit. |
 | 2026-12-21 | **Phase 2 built:** provider layer (Meta + console), signed webhook, dedupe, router, simulator; 32 tests green. |
+| 2026-12-21 | **Phase 3 built:** stock, versioned quotes, idempotent atomic confirmation, French messages, intents; 72 tests green. |
