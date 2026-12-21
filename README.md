@@ -244,7 +244,7 @@ de référence de Twilio). Les PDF envoyés sont servis par un **lien signé HMA
 ## 🧪 Tests
 
 ```bash
-uv run pytest              # 152 tests, sans réseau, sans coût (Claude simulé par un faux client scripté)
+uv run pytest              # 153 tests, sans réseau, sans coût (Claude simulé par un faux client scripté)
 uv run pytest -m live -s   # 3 tests réels : Claude (scénario + ambiguïté) et Whisper (votre enregistrement)
 ```
 

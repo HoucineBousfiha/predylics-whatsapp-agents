@@ -39,12 +39,12 @@ def thanks(name: str | None, delivered: bool) -> str:
     )
 
 
-def after_delivery(name: str | None, sent_at: datetime) -> str:
+def after_delivery(name: str | None) -> str:
     """Any other text once the prescription was sent: no medical answer, point to the doctor."""
     return (
-        f"{_hello(name)}, votre ordonnance vous a été envoyée le {sent_at:%d/%m/%Y à %H:%M} (UTC), "
-        "plus haut dans cette conversation. Pour une question médicale, contactez directement le "
-        "cabinet. Si vous avez un nouveau résultat d'analyse, envoyez-le ici en PDF."
+        f"{_hello(name)}, votre ordonnance est plus haut dans cette conversation. Je ne peux pas "
+        "répondre aux questions médicales ici : pour toute question sur votre traitement, "
+        "contactez directement le cabinet."
     )
 
 
@@ -80,6 +80,7 @@ def already_sent(sent_at: datetime | None) -> str:
     if sent_at is None:
         return "Votre ordonnance est en cours d'envoi."
     return (
-        f"Votre ordonnance vous a déjà été envoyée le {sent_at:%d/%m/%Y à %H:%M} (UTC), "
-        "plus haut dans cette conversation."
+        f"Votre ordonnance vous a déjà été envoyée le {sent_at:%d/%m/%Y}, plus haut dans cette "
+        "conversation : pas de doublon. Si vous avez un nouveau résultat, le cabinet préparera "
+        "une nouvelle ordonnance."
     )

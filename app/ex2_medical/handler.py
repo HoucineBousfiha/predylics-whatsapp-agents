@@ -51,7 +51,7 @@ class PrescriptionRelay:
         if message.type is MessageType.TEXT and is_courtesy(message.text or ""):
             return messages.thanks(name, delivered=bool(sent))
         if sent and message.type is MessageType.TEXT:
-            return messages.after_delivery(name, max(sent))
+            return messages.after_delivery(name)
         return messages.send_pdf(name)
 
     async def _process(self, message: IncomingMessage, provider: WhatsAppProvider) -> str | None:

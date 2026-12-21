@@ -42,7 +42,7 @@ _COURTESY_WORDS = set(
     merci beaucoup mille fois bonne bon journee soiree fin de au revoir a bientot ok okay d
     accord daccord parfait super top genial cordialement bye salut thanks thank you c est note
     vous aussi egalement tres bien nickel excellent bcp mrc thx cimer docteur dr doc madame
-    monsieur encore
+    monsieur encore dcr dctr doct docteure doctoresse merciii stp svp
     """.split()
 )
 _COURTESY_CORE = set(
